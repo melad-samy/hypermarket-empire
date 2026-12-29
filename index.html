@@ -197,7 +197,7 @@ input:focus{outline:1px solid var(--line2)}
 <div id="sheet" class="sheet"></div>
 <div class="toast" id="toast"></div>
 <script>
-var BUILD = {name:"hypermarket-empire", ver:"v1.3", stage:1, at:"hypermarket-empire v1.3 · auto-restock · 29 Dec 20:15"};
+var BUILD = {name:"hypermarket-empire", ver:"v1.4", stage:1, at:"hypermarket-empire v1.4 · polish · 29 Dec 20:17"};
 /* ==== js/money.js ==== */
 /* كل الفلوس بالقرش (سنت) كأعداد صحيحة — مفيش كسور عشرية عايمة */
 var Money = (function () {
@@ -1208,12 +1208,12 @@ var UI = (function () {
     var L = STORE_LEVELS[G.store.lvl - 1], nx = Actions.nextLevel(G);
     var used = Actions.used(G), fixed = Metrics.fixedCostDay(G);
     var h = '<div class="card"><h3>' + L.ar + '<span>مستوى ' + L.lvl + '</span></h3>' +
-      '<div class="row"><span class="small muted">السعة</span><b class="small">' + used + ' / ' + L.cap + ' وحدة</b></div>' +
+      '<div class="row"><span class="small muted">السعة</span><b class="small">' + nn(used) + ' من ' + nn(L.cap) + ' وحدة</b></div>' +
       '<div class="bar"><i class="' + (used / L.cap > 0.9 ? 'r' : '') + '" style="width:' + Math.min(100, used / L.cap * 100) + '%"></i></div>' +
-      '<div class="row" style="margin-top:8px"><span class="small muted">حركة العملاء</span><b class="small">' + L.traffic.toFixed(2) + '×</b></div>' +
-      '<div class="row"><span class="small muted">السمعة</span><b class="small ' + (G.store.rep > 65 ? 'green' : (G.store.rep < 45 ? 'red' : 'amber')) + '">' + G.store.rep.toFixed(1) + ' / 100</b></div>' +
+      '<div class="row" style="margin-top:8px"><span class="small muted">حركة العملاء</span><b class="small"><span class="num">' + L.traffic.toFixed(2) + '×</span></b></div>' +
+      '<div class="row"><span class="small muted">السمعة من 100</span><b class="small ' + (G.store.rep > 65 ? 'green' : (G.store.rep < 45 ? 'red' : 'amber')) + '">' + '<span class="num">' + G.store.rep.toFixed(1) + '</span></b></div>' +
       '<div class="bar"><i class="g" style="width:' + G.store.rep + '%"></i></div>' +
-      '<div class="row" style="margin-top:8px"><span class="small muted">مؤشر أسعارك مقابل السوق</span><b class="small">' + Metrics.priceIndex(G).toFixed(2) + '×</b></div>' +
+      '<div class="row" style="margin-top:8px"><span class="small muted">مؤشر أسعارك مقابل السوق</span><b class="small"><span class="num">' + Metrics.priceIndex(G).toFixed(2) + '×</span></b></div>' +
       '<div class="hint">لما تبيع أرخص من السوق السمعة والحركة بيكبروا، ولما تغلي أو تخلص أصناف السمعة بتنزل.</div></div>';
 
     h += '<div class="card"><h3>الموظفين<span>' + m(fixed) + ' ج.م/يوم مصروف ثابت</span></h3>' +
@@ -1223,15 +1223,15 @@ var UI = (function () {
       '<div class="stat"><i>رواتب</i><b>' + mm(G.store.staff * Money.egp(CFG.wageDay)) + '</b></div>' +
       '<div class="stat"><i>إيجار</i><b>' + mm(Money.egp(L.rent)) + '</b></div>' +
       '<div class="stat"><i>مرافق (تقديري)</i><b>' + mm(Money.egp(L.utilBase) + Math.round(State.today(G).rev * CFG.utilVarPct)) + '</b></div>' +
-      '<div class="stat total"><i>طاقة الخدمة</i><b>' + (G.store.staff * CFG.unitsPerStaffHour) + ' وحدة/ساعة</b></div>' +
+      '<div class="stat total"><i>طاقة الخدمة في الساعة</i><b>' + nn(G.store.staff * CFG.unitsPerStaffHour) + ' وحدة</b></div>' +
       '<div class="hint">أقصى عدد في المستوى الحالي ' + L.maxStaff + '. لو الطابور بقى طويل هتخسر بيع — زوّد موظف.</div></div>';
 
     if (nx) {
       h += '<div class="card"><h3>توسعة<span>المستوى الجاي</span></h3>' +
         '<div class="row"><span class="small">' + nx.ar + '</span><b class="small gold">' + mm(Money.egp(nx.upgradeCost)) + '</b></div>' +
-        '<div class="stat"><i>السعة</i><b>' + nx.cap + ' وحدة (من ' + L.cap + ')</b></div>' +
-        '<div class="stat"><i>حركة العملاء</i><b>' + nx.traffic.toFixed(2) + '× (من ' + L.traffic.toFixed(2) + '×)</b></div>' +
-        '<div class="stat"><i>إيجار</i><b>' + m(Money.egp(nx.rent)) + ' ج.م/يوم (من ' + m(Money.egp(L.rent)) + ')</b></div>' +
+        '<div class="stat"><i>السعة</i><b>' + nn(nx.cap) + ' وحدة</b><span class="tiny dim">من ' + nn(L.cap) + '</span></div>' +
+        '<div class="stat"><i>حركة العملاء</i><b><span class="num">' + nx.traffic.toFixed(2) + '×</span></b><span class="tiny dim">من ' + L.traffic.toFixed(2) + '×</span></div>' +
+        '<div class="stat"><i>إيجار</i><b>' + m(Money.egp(nx.rent)) + ' ج.م/يوم</b><span class="tiny dim">من ' + m(Money.egp(L.rent)) + '</span></div>' +
         '<div class="stat"><i>أقصى موظفين</i><b>' + nx.maxStaff + '</b></div>' +
         '<div style="margin-top:9px"><button class="btn" data-a="upgrade" ' + (Ledger.val(G, 'cash') < Money.egp(nx.upgradeCost) ? 'disabled' : '') + '>' +
         'ترقية بـ ' + mm(Money.egp(nx.upgradeCost)) + '</button></div>' +
