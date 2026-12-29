@@ -197,7 +197,7 @@ input:focus{outline:1px solid var(--line2)}
 <div id="sheet" class="sheet"></div>
 <div class="toast" id="toast"></div>
 <script>
-var BUILD = {name:"hypermarket-empire", ver:"v1", stage:1, at:"hypermarket-empire v1 · core · 29 Dec 20:08"};
+var BUILD = {name:"hypermarket-empire", ver:"v1.1", stage:1, at:"hypermarket-empire v1.1 · core · 29 Dec 20:11"};
 /* ==== js/money.js ==== */
 /* كل الفلوس بالقرش (سنت) كأعداد صحيحة — مفيش كسور عشرية عايمة */
 var Money = (function () {
@@ -1388,7 +1388,7 @@ var UI = (function () {
     toastTimer = setTimeout(function () { t.className = 'toast'; }, 2400);
   }
 
-  return { render: render, toast: toast, setG: function (g) { G = g; }, dayNet: dayNet };
+  return { render: render, renderHeader: renderHeader, toast: toast, setG: function (g) { G = g; }, dayNet: dayNet };
 })();
 
 /* ==== js/app.js ==== */
@@ -1396,7 +1396,11 @@ var UI = (function () {
 
 var G = null;
 var HOUR_MS = 2500;      /* مدة الساعة الواحدة على سرعة 1× */
-var acc = 0, lastT = 0, lastHourKey = -1, saveAcc = 0;
+var acc = 0, lastT = 0, lastHourKey = -1, saveAcc = 0, touching = false;
+/* لمسة اللاعب: مبنى الصفحة مبيتبدلش تحت صباعه */
+document.addEventListener('pointerdown', function () { touching = true; }, true);
+document.addEventListener('pointerup', function () { setTimeout(function () { touching = false; }, 260); }, true);
+document.addEventListener('pointercancel', function () { touching = false; }, true);
 
 function el(id) { return document.getElementById(id); }
 
@@ -1442,7 +1446,9 @@ function loop() {
   var ticks = 0;
   while (acc >= step && ticks < 60) { acc -= step; Sim.tick(G); ticks++; }
   if (ticks) {
-    UI.render();
+    var typing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+    if (touching || typing || G.ui.sheet) UI.renderHeader();
+    else UI.render();
     saveAcc += ticks;
     if (saveAcc >= 12) { saveAcc = 0; persist(); }
   }
