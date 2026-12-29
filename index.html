@@ -197,7 +197,7 @@ input:focus{outline:1px solid var(--line2)}
 <div id="sheet" class="sheet"></div>
 <div class="toast" id="toast"></div>
 <script>
-var BUILD = {name:"hypermarket-empire", ver:"v1.1", stage:1, at:"hypermarket-empire v1.1 · core · 29 Dec 20:11"};
+var BUILD = {name:"hypermarket-empire", ver:"v1.2", stage:1, at:"hypermarket-empire v1.2 · core · 29 Dec 20:13"};
 /* ==== js/money.js ==== */
 /* كل الفلوس بالقرش (سنت) كأعداد صحيحة — مفيش كسور عشرية عايمة */
 var Money = (function () {
@@ -1427,6 +1427,7 @@ function boot() {
     if (!G.ui) G.ui = { tab: 'home', sheet: null, sub: 'pl', sort: 'risk', sup: 'nile', per: 'today' };
     if (!G.ui.sup) G.ui.sup = 'nile';
     if (!G.cart) G.cart = {};
+    G.ui.sheet = null;          /* الشرائح مبتتحفظش — كل مرة بتفتح مقفولة */
   } else {
     newGame();
   }
