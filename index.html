@@ -197,7 +197,7 @@ input:focus{outline:1px solid var(--line2)}
 <div id="sheet" class="sheet"></div>
 <div class="toast" id="toast"></div>
 <script>
-var BUILD = {name:"hypermarket-empire", ver:"v1.2", stage:1, at:"hypermarket-empire v1.2 · core · 29 Dec 20:13"};
+var BUILD = {name:"hypermarket-empire", ver:"v1.3", stage:1, at:"hypermarket-empire v1.3 · auto-restock · 29 Dec 20:15"};
 /* ==== js/money.js ==== */
 /* كل الفلوس بالقرش (سنت) كأعداد صحيحة — مفيش كسور عشرية عايمة */
 var Money = (function () {
@@ -339,6 +339,9 @@ var CFG = {
   hoursPerDay: 24,
   openHour: 9, closeHour: 23,
   bulkTiers: [ {q:200, off:0.03}, {q:500, off:0.06} ],
+  autoHour: 6,             /* ساعة التوريد التلقائي */
+  autoCashGuard: 0.55,     /* ميصرفش أكتر من النسبة دي من الخزنة */
+  autoCovers: [1.5, 2.5, 4.0],
   lateDelayHours: 4,
   weekdays: ['الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت','الأحد'],
   weekdayFactor: [1.0, 1.0, 1.02, 1.08, 1.25, 1.20, 0.95],
@@ -491,6 +494,7 @@ var State = (function () {
       day: 1, hour: CFG.openHour, jseq: 1, tseq: 1,
       journal: [], bal: Ledger.blank(),
       store: { lvl: 1, staff: 2, rep: 60, name: 'بقالة النور' },
+      auto: { on: false, cover: 2.5 },
       prices: {}, inv: {}, transit: [], frac: {}, days: [],
       cart: {}, ui: { tab: 'home', sheet: null, sub: 'pl', sort: 'risk' },
       speed: 0, startedAt: Date.now(), log: []
@@ -717,10 +721,44 @@ var Sim = (function () {
     }
     arrivals(G);
     expire(G);
+    if (G.hour === CFG.autoHour) autoRestock(G);
     if (isOpen(G)) sellHour(G);
   }
 
-  return { tick: tick, absH: absH, isOpen: isOpen, lvl: lvl, startDay: startDay,
+  /* ---------- التوريد التلقائي: بيطلب الناقص من الموردين لوحده ---------- */
+  function autoRestock(G) {
+    if (!G.auto || !G.auto.on) return;
+    var target = G.auto.cover || 2.5;
+    var bySup = {}, i, p, n = 0, spend = 0, units = 0;
+    var free = Actions.capacity(G) - Actions.used(G);
+    var budget = Math.max(0, Math.round(Ledger.val(G, 'cash') * CFG.autoCashGuard));
+    var list = [];
+    for (i = 0; i < CATALOG.products.length; i++) {
+      p = CATALOG.products[i];
+      var want = Metrics.demandDay(G, p.id) * target - Inv.qty(G, p.id) - Inv.transitUnitsOf(G, p.id);
+      if (want > 0.5) list.push({ p: p, q: Math.max(p.moq, Math.round(want)), cov: Metrics.coverDays(G, p.id) });
+    }
+    list.sort(function (a, b) { return a.cov - b.cov; });
+    for (i = 0; i < list.length; i++) {
+      var it = list[i];
+      if (free <= 0) break;
+      var q = Math.min(it.q, free);
+      if (q < it.p.moq) continue;
+      var sup = CATALOG.supById[it.p.sup];
+      var cost = q * Actions.unitCost(sup, it.p, q);
+      if (spend + cost > budget) continue;
+      (bySup[it.p.sup] = bySup[it.p.sup] || {})[it.p.id] = q;
+      spend += cost; units += q; free -= q; n++;
+    }
+    var placed = 0;
+    for (var s in bySup) {
+      var r = Actions.placeOrder(G, s, bySup[s]);
+      if (r.ok) placed++; else logEvent(G, 'التوريد التلقائي: ' + r.msg, 'bad');
+    }
+    if (placed) logEvent(G, 'التوريد التلقائي طلب ' + n + ' صنف (' + units + ' وحدة) بـ ' + Money.fmt(spend) + ' ج.م', 'info');
+  }
+
+  return { tick: tick, absH: absH, isOpen: isOpen, lvl: lvl, startDay: startDay, autoRestock: autoRestock,
            closeDay: closeDay, sellHour: sellHour, logEvent: logEvent, rec: rec };
 })();
 
@@ -1202,6 +1240,16 @@ var UI = (function () {
       h += '<div class="card"><h3>توسعة</h3><div class="empty">وصلت لأكبر مستوى في النسخة دي.</div></div>';
     }
 
+    var au = G.auto || { on: false, cover: 2.5 };
+    h += '<div class="card"><h3>التوريد التلقائي<span>' + (au.on ? 'شغال' : 'مقفول') + '</span></h3>' +
+      '<div class="row"><span class="small muted">يطلب الناقص لوحده كل يوم ' + CFG.autoHour + ':00</span>' +
+      '<button class="btn sm ' + (au.on ? 'green' : 'ghost') + '" data-a="auto">' + (au.on ? 'اقفله' : 'شغّله') + '</button></div>' +
+      '<div class="row" style="margin-top:8px"><span class="small muted">يغطي كام يوم؟</span><div class="step">' +
+      CFG.autoCovers.map(function (c) {
+        return '<button class="' + (Math.abs(au.cover - c) < 0.01 ? 'btn green sm' : 'btn ghost sm') + '" data-a="autocover" data-c="' + c + '">' + c + '</button>';
+      }).join('') + '</div></div>' +
+      '<div class="hint">بيشتري الأصناف اللي تغطيتها أقل من المدة دي، بالأولوية للأكثر نقصًا، وميصرفش أكتر من ' + Math.round(CFG.autoCashGuard * 100) + '٪ من الخزنة في المرة.</div></div>';
+
     h += '<div class="card"><h3>إعدادات</h3>' +
       '<div class="btnrow"><button class="btn ghost sm" data-a="speedSheet">سرعة الوقت</button>' +
       '<button class="btn ghost sm" data-a="save">احفظ الآن</button></div>' +
@@ -1518,6 +1566,19 @@ function handleAction(a, d, node) {
     r = Actions.placeOrder(G, supId, G.cart);
     UI.toast(r.msg, r.ok ? 'good' : 'bad');
     persist(); UI.render(); return;
+  }
+  if (a === 'auto') {
+    if (!G.auto) G.auto = { on: false, cover: 2.5 };
+    G.auto.on = !G.auto.on;
+    persist(); UI.render();
+    UI.toast(G.auto.on ? 'التوريد التلقائي شغال — بيطلب الناقص كل يوم ' + CFG.autoHour + ':00' : 'التوريد التلقائي وقف', G.auto.on ? 'good' : '');
+    return;
+  }
+  if (a === 'autocover') {
+    if (!G.auto) G.auto = { on: false, cover: 2.5 };
+    G.auto.cover = parseFloat(d.c) || 2.5;
+    persist(); UI.render(); UI.toast('التغطية ' + G.auto.cover + ' يوم');
+    return;
   }
   if (a === 'hire') { r = Actions.hire(G); UI.toast(r.msg, r.ok ? 'good' : 'bad'); persist(); UI.render(); return; }
   if (a === 'fire') { r = Actions.fire(G); UI.toast(r.msg, r.ok ? 'good' : 'bad'); persist(); UI.render(); return; }
