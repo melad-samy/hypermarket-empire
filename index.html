@@ -108,12 +108,14 @@ body{direction:rtl;font-size:14px}
 .issue b{color:#7b8ea3}
 
 .kpi.wide{grid-column:1 / -1}
+
+.btn.danger{background:#3a1414;border-color:#7a2222;color:#ffb4b4}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div id="toast"></div>
-<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 22:11", at:"2026-12-30T20:11:25.739Z"};
+<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 22:17", at:"2026-12-30T20:17:03.620Z"};
 
 /* ==== 00-money.js ==== */
 /* money: everything is integer piasters (1 EGP = 100 piasters) */
@@ -768,7 +770,7 @@ const Sim = {
       const cp = c.prices[id];
       let target = Math.round(Math.min(PROD[id].price * 1.12, mine * (0.97 + RNG.noise(G, 0.03))));
       if (RNG.chance(G, 0.06)) target = Math.round(target * 0.9); // promo day
-      c.prices[id] = Math.round(cp * 0.65 + target * 0.35);
+      c.prices[id] = Math.max(100, Math.round((cp * 0.65 + target * 0.35) * (1 + RNG.noise(G, 0.012))));
     });
     let rel = 0, n = 0;
     COMP_ITEMS.forEach(id => { const mine = G.stores[0] ? G.stores[0].prices[id] : PROD[id].price;
@@ -1178,7 +1180,7 @@ const UI = {
     return '<header id="hdr">' +
       '<div class="row"><div class="brand">هايبر ماركت <b>إمباير</b></div>' +
       '<div class="clock">يوم ' + G.day + ' · ' + String(G.hour).padStart(2,'0') + ':00</div></div>' +
-      '<div class="row cashrow"><div class="cash" id="hCash">' + this.money(G.acc.cash) + '</div><div class="spd">' + btns + '</div></div>' +
+      '<div class="row cashrow"><div class="cash" id="hCash" dir="ltr">' + this.money(G.acc.cash) + '</div><div class="spd">' + btns + '</div></div>' +
       '<div class="stamp" id="stamp">' + (window.BUILD ? BUILD.label : '') + '</div>' +
       '</header>';
   },
@@ -1224,7 +1226,6 @@ const UI = {
     const next = objs.filter(o => !G.done[o[0]]).slice(0,3);
 
     let h = '';
-    if (G.acc.cash < 0) h += '<div class="warn">النقدية بالسالب — خد قرض من تاب المالية أو وقّف مصروفات</div>';
     h += '<div class="kpigrid">' +
       this.kpi('صافي الربح اليوم', M.f0(dayProfit), 'أمس', dayProfit >= 0 ? 'good' : 'bad') +
       this.kpi('إيراد اليوم', M.f0(G.stats.rev), M.qty(G.stats.units) + ' وحدة') +
@@ -1257,7 +1258,12 @@ const UI = {
       '<div class="muted small">مكتمل: ' + Object.keys(G.done).length + '/' + objs.length + '</div>');
 
     const issues = this.issues(G);
-    if (issues.length) h = this.card('محتاج قرار', issues.join('')) + h;
+    let top = '';
+    if (issues.length) top += this.card('محتاج قرار', issues.join(''));
+    if (G.acc.cash < 0 || Ledger.equity(G) < Ledger.capital(G) * 0.6)
+      top += this.card('الوضع صعب', '<div class="muted small">لو التجربة دي مش نافعة، ابدأ من أول وجديد — الشركة هترجع لبدايتها.</div>' +
+        this.btn('لعبة جديدة','newGameAsk','danger'));
+    h = top + h;
     if (G.intro) h += this.introCard(G);
     return h;
   },
@@ -1523,7 +1529,8 @@ Object.assign(UI, {
       '<div class="line"><span>حقوق الملكية</span><span>' + M.f0(Ledger.equity(G)) + '</span></div>' +
       '<div class="line ' + (Ledger.balanceCheck(G)===0?'good':'bad') + '"><span>توازن الدفاتر</span><span>' + (Ledger.balanceCheck(G)===0?'متوازن':'فرق ' + M.f0(Ledger.balanceCheck(G))) + '</span></div>');
     h += this.card('نسخة احتياطية', '<div class="muted small">تقدّمك محفوظ في المتصفح. خد كود الحفظ لو هتفتح اللعبة من لينك أو جهاز تاني.</div>' +
-      '<div class="btnrow">' + this.btn('كود الحفظ','codeOut','sm') + this.btn('استرجاع','codeIn','sm') + '</div>');
+      '<div class="btnrow">' + this.btn('كود الحفظ','codeOut','sm') + this.btn('استرجاع','codeIn','sm') + '</div>' +
+      '<div class="btnrow">' + this.btn('لعبة جديدة','newGameAsk','sm danger') + '</div>');
     h += this.card('قروض', (G.loans.length ? G.loans.map(l => '<div class="line"><span>أصل ' + M.f0(l.principal) + '</span><span>قسط ' + M.f0(l.installment) + '/يوم</span></div>').join('') : '<div class="muted">مفيش قروض</div>') +
       '<div class="btnrow">' + [10000000,25000000,50000000].map(a => this.btn('قرض ' + M.f0(a),'loan','sm','data-x1="' + a + '"')).join('') + '</div>' +
       '<div class="muted small">فايدة ' + (CFG.loanRate*100).toFixed(2) + '% يومي على المتبقي، وسداد على 120 يوم.</div>');
@@ -1541,6 +1548,7 @@ Object.assign(UI, {
     else if (s.t === 'rm') inner = this.rmSheet(G, s);
     else if (s.t === 'code') inner = this.codeSheet(G, s);
     else if (s.t === 'exp') inner = this.expSheet(G, s);
+    else if (s.t === 'reset') inner = this.resetSheet(G);
     return '<div id="sheet" class="overlay"><div class="panel"><button class="x" data-a="closeSheet">✕</button>' + inner + '</div></div>';
   },
 
@@ -1627,6 +1635,14 @@ Object.assign(UI, {
       '<div class="muted small">آخر ' + rows.length + ' حركة من ' + G.journal.length + ' قيد في دفتر اليومية.</div>';
   },
 
+  resetSheet(G){
+    return '<h3>تبدأ من أول وجديد؟</h3>' +
+      '<div class="muted small">ده هيمسح كل تقدمك نهائي: الشركة، الفروع، المخازن، المصانع، المزرعة، الفلوس والقروض. مفيش رجوع بعد كده.</div>' +
+      '<div class="line"><span>هتخسر</span><span>يوم ' + G.day + ' · ' + M.f0(G.acc.cash) + ' ج.م</span></div>' +
+      '<div class="btnrow">' + this.btn('أيوه، ابدأ من جديد','newGameDo','danger') + '</div>' +
+      '<div class="btnrow">' + this.btn('إلغاء','closeSheet','sm') + '</div>';
+  },
+
   codeSheet(G, s){
     if (s.mode === 'in'){
       return '<h3>استرجاع حفظ</h3><div class="muted small">الصق الكود هنا:</div>' +
@@ -1651,6 +1667,8 @@ Object.assign(UI, {
 /* ==== 70-app.js ==== */
 /* ---------------- app: loop, dispatch ---------------- */
 let G = null, lastFrame = 0, acc = 0, lastRender = 0, toastT = 0;
+
+function replaceGame(ng){ G = window.G = ng; }
 
 function toast(msg, bad){
   const el = document.getElementById('toast');
@@ -1788,6 +1806,19 @@ const H = {
   buyTruck(G, a){ const r = Act.buyTruck(G, a.x1); toast(r.ok ? 'الشاحنة وصلت' : r.err, !r.ok); render(true); },
   loan(G, a){ const r = Act.loan(G, +a.x1, 120); toast(r.ok ? 'القرض نزل الحساب' : r.err, !r.ok); render(true); },
   save(G){ Save.save(G); toast('اتحفظ'); },
+  newGameAsk(G){ G.sheet = {t:'reset'}; render(true); },
+  newGameDo(G){
+    Save.wipe();
+    const ng = newGame();
+    ng.speed = 1;
+    ng.sheet = null;
+    UI.tab = 'home';
+    UI.storeSel = null;
+    Save.save(ng);
+    replaceGame(ng);
+    render(true);
+    toast('لعبة جديدة — يوم 1');
+  },
   expSheet(G, a){ G.sheet = {t:'exp', acc:a.x1}; render(true); },
   codeOut(G){
     let code = '';
