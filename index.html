@@ -110,12 +110,29 @@ body{direction:rtl;font-size:14px}
 .kpi.wide{grid-column:1 / -1}
 
 .btn.danger{background:#3a1414;border-color:#7a2222;color:#ffb4b4}
+
+.rate{display:flex;align-items:baseline;gap:8px;justify-content:flex-start;direction:rtl}
+.rate b{font-size:30px;font-weight:800;letter-spacing:-.5px}
+.rate span{font-size:12px;color:#8fa3ba}
+.rate2{display:flex;justify-content:space-between;font-size:11.5px;color:#8fa3ba;margin:2px 0 8px}
+.rate2 em{font-style:normal;color:#6b7f96}
+.ratehint{font-size:9px;color:#5b6b7f;font-style:normal;font-weight:400}
+.line.small{font-size:11.5px;padding:3px 0}
+#delta{position:fixed;top:96px;left:50%;transform:translateX(-50%) translateY(-14px);opacity:0;transition:.25s;
+  background:#12241c;border:1px solid #39d98a;color:#c8ffe0;border-radius:12px;padding:8px 12px;font-size:12px;z-index:45;
+  max-width:92%;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+#delta.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#delta.bad{background:#2a1313;border-color:#ff6b6b;color:#ffc9c9}
+
+.spark{display:flex;align-items:flex-end;gap:2px;height:30px;margin:8px 0 2px;direction:ltr}
+.spark i{flex:1 1 0;background:#2f8f63;border-radius:2px;min-height:3px;opacity:.85}
+.spark i.neg{background:#7a2222}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div id="toast"></div>
-<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 22:17", at:"2026-12-30T20:17:03.620Z"};
+<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 23:26", at:"2026-12-30T21:26:27.717Z"};
 
 /* ==== 00-money.js ==== */
 /* money: everything is integer piasters (1 EGP = 100 piasters) */
@@ -181,41 +198,41 @@ const RM = [
 
 /* finished products: cost = wholesale buy, price = suggested retail, d = demand units/day, e = elasticity */
 const PRODUCTS = [
-  {id:'rice',   n:'أرز 1 كجم',      cat:'dry',  unit:'كيس', cost:2600, price:3500, d:60, e:1.3},
-  {id:'sugar',  n:'سكر 1 كجم',      cat:'dry',  unit:'كيس', cost:2300, price:3000, d:55, e:1.2},
-  {id:'flour',  n:'دقيق 1 كجم',     cat:'dry',  unit:'كيس', cost:1400, price:1900, d:40, e:1.1, made:1},
-  {id:'pasta',  n:'مكرونة 500 جم',  cat:'dry',  unit:'كيس', cost:1500, price:2100, d:45, e:1.4, made:1},
-  {id:'oil',    n:'زيت 1 لتر',      cat:'dry',  unit:'زجاجة', cost:5200, price:6500, d:30, e:1.0},
-  {id:'tea',    n:'شاي 250 جم',     cat:'dry',  unit:'علبة', cost:4800, price:6200, d:18, e:0.9},
-  {id:'coffee', n:'قهوة 200 جم',    cat:'dry',  unit:'علبة', cost:6500, price:8500, d:12, e:0.8},
-  {id:'lentil', n:'عدس 1 كجم',      cat:'dry',  unit:'كيس', cost:2800, price:3600, d:25, e:1.1},
-  {id:'paste',  n:'صلصة 400 جم',    cat:'dry',  unit:'علبة', cost:2200, price:3100, d:30, e:1.2, made:1},
-  {id:'milk',   n:'لبن 1 لتر',      cat:'dairy',unit:'كرتونة', cost:2600, price:3200, d:70, e:1.2, perish:144},
-  {id:'cheese', n:'جبنة 500 جم',    cat:'dairy',unit:'علبة', cost:7000, price:9000, d:35, e:1.1, perish:480, made:1},
-  {id:'yogurt', n:'زبادي 170 جم',   cat:'dairy',unit:'كوب', cost:900, price:1300, d:50, e:1.3, perish:192, made:1},
-  {id:'eggs',   n:'بيض 30 بيضة',    cat:'dairy',unit:'طبق', cost:9000, price:11000, d:25, e:1.0, perish:480},
-  {id:'water',  n:'مياه 1.5 لتر',   cat:'bev',  unit:'زجاجة', cost:500, price:800, d:90, e:1.5},
-  {id:'juice',  n:'عصير 1 لتر',     cat:'bev',  unit:'كرتونة', cost:1900, price:2700, d:40, e:1.3, perish:336, made:1},
-  {id:'soda',   n:'مشروب غازي 1 لتر',cat:'bev', unit:'زجاجة', cost:1500, price:2200, d:45, e:1.4},
-  {id:'tomato', n:'طماطم 1 كجم',    cat:'fresh',unit:'كجم', cost:1000, price:1500, d:50, e:1.6, perish:144, farm:1},
-  {id:'potato', n:'بطاطس 1 كجم',    cat:'fresh',unit:'كجم', cost:900, price:1300, d:55, e:1.5, perish:240, farm:1},
-  {id:'onion',  n:'بصل 1 كجم',      cat:'fresh',unit:'كجم', cost:700, price:1100, d:40, e:1.5, perish:480, farm:1},
-  {id:'banana', n:'موز 1 كجم',      cat:'fresh',unit:'كجم', cost:1800, price:2500, d:30, e:1.4, perish:192},
-  {id:'chicken',n:'فراخ 1 كجم',     cat:'fresh',unit:'كجم', cost:8500, price:11000, d:25, e:1.2, perish:96},
-  {id:'beef',   n:'لحمة 1 كجم',     cat:'fresh',unit:'كجم', cost:32000, price:39000, d:12, e:1.0, perish:96},
-  {id:'bread',  n:'عيش فينو',       cat:'bakery',unit:'باكت', cost:1000, price:1500, d:80, e:1.5, perish:72, made:1},
-  {id:'biscuit',n:'بسكوت',          cat:'bakery',unit:'باكت', cost:800, price:1200, d:35, e:1.4},
-  {id:'chips',  n:'شيبسي',          cat:'bakery',unit:'كيس', cost:600, price:1000, d:30, e:1.5},
-  {id:'deter',  n:'منظف أرضيات 2 لتر',cat:'home',unit:'زجاجة', cost:5500, price:7500, d:20, e:1.0, made:1},
-  {id:'dish',   n:'سائل أطباق',     cat:'home', unit:'زجاجة', cost:1800, price:2600, d:22, e:1.2},
-  {id:'tissue', n:'مناديل',         cat:'home', unit:'باكت', cost:1200, price:1800, d:28, e:1.3},
-  {id:'bags',   n:'أكياس زبالة',    cat:'home', unit:'رول', cost:900, price:1400, d:18, e:1.2},
-  {id:'shampoo',n:'شامبو',          cat:'care', unit:'زجاجة', cost:4200, price:6000, d:12, e:0.9},
-  {id:'paste_t',n:'معجون أسنان',    cat:'care', unit:'أنبوبة', cost:2600, price:3800, d:14, e:1.0},
-  {id:'soap',   n:'صابون',          cat:'care', unit:'قطعة', cost:700, price:1100, d:25, e:1.2},
-  {id:'diaper', n:'حفاضات',         cat:'baby', unit:'باكت', cost:9500, price:13000, d:10, e:0.8},
-  {id:'frozen', n:'خضار مجمد',      cat:'frozen',unit:'كيس', cost:2500, price:3600, d:15, e:1.1, perish:9999},
-  {id:'ice',    n:'آيس كريم',       cat:'frozen',unit:'علبة', cost:1800, price:2800, d:18, e:1.3, perish:9999}
+  {id:'rice',   n:'أرز 1 كجم',      cat:'dry',  unit:'كيس', cost:2600, price:3850, d:60, e:1.3},
+  {id:'sugar',  n:'سكر 1 كجم',      cat:'dry',  unit:'كيس', cost:2300, price:3300, d:55, e:1.2},
+  {id:'flour',  n:'دقيق 1 كجم',     cat:'dry',  unit:'كيس', cost:1400, price:2100, d:40, e:1.1, made:1},
+  {id:'pasta',  n:'مكرونة 500 جم',  cat:'dry',  unit:'كيس', cost:1500, price:2300, d:45, e:1.4, made:1},
+  {id:'oil',    n:'زيت 1 لتر',      cat:'dry',  unit:'زجاجة', cost:5200, price:7150, d:30, e:1.0},
+  {id:'tea',    n:'شاي 250 جم',     cat:'dry',  unit:'علبة', cost:4800, price:6800, d:18, e:0.9},
+  {id:'coffee', n:'قهوة 200 جم',    cat:'dry',  unit:'علبة', cost:6500, price:9350, d:12, e:0.8},
+  {id:'lentil', n:'عدس 1 كجم',      cat:'dry',  unit:'كيس', cost:2800, price:3950, d:25, e:1.1},
+  {id:'paste',  n:'صلصة 400 جم',    cat:'dry',  unit:'علبة', cost:2200, price:3400, d:30, e:1.2, made:1},
+  {id:'milk',   n:'لبن 1 لتر',      cat:'dairy',unit:'كرتونة', cost:2600, price:3500, d:70, e:1.2, perish:144},
+  {id:'cheese', n:'جبنة 500 جم',    cat:'dairy',unit:'علبة', cost:7000, price:9900, d:35, e:1.1, perish:480, made:1},
+  {id:'yogurt', n:'زبادي 170 جم',   cat:'dairy',unit:'كوب', cost:900, price:1450, d:50, e:1.3, perish:192, made:1},
+  {id:'eggs',   n:'بيض 30 بيضة',    cat:'dairy',unit:'طبق', cost:9000, price:12100, d:25, e:1.0, perish:480},
+  {id:'water',  n:'مياه 1.5 لتر',   cat:'bev',  unit:'زجاجة', cost:500, price:900, d:90, e:1.5},
+  {id:'juice',  n:'عصير 1 لتر',     cat:'bev',  unit:'كرتونة', cost:1900, price:2950, d:40, e:1.3, perish:336, made:1},
+  {id:'soda',   n:'مشروب غازي 1 لتر',cat:'bev', unit:'زجاجة', cost:1500, price:2400, d:45, e:1.4},
+  {id:'tomato', n:'طماطم 1 كجم',    cat:'fresh',unit:'كجم', cost:1000, price:1650, d:50, e:1.6, perish:144, farm:1},
+  {id:'potato', n:'بطاطس 1 كجم',    cat:'fresh',unit:'كجم', cost:900, price:1450, d:55, e:1.5, perish:240, farm:1},
+  {id:'onion',  n:'بصل 1 كجم',      cat:'fresh',unit:'كجم', cost:700, price:1200, d:40, e:1.5, perish:480, farm:1},
+  {id:'banana', n:'موز 1 كجم',      cat:'fresh',unit:'كجم', cost:1800, price:2750, d:30, e:1.4, perish:192},
+  {id:'chicken',n:'فراخ 1 كجم',     cat:'fresh',unit:'كجم', cost:8500, price:12100, d:25, e:1.2, perish:96},
+  {id:'beef',   n:'لحمة 1 كجم',     cat:'fresh',unit:'كجم', cost:32000, price:42900, d:12, e:1.0, perish:96},
+  {id:'bread',  n:'عيش فينو',       cat:'bakery',unit:'باكت', cost:1000, price:1650, d:80, e:1.5, perish:72, made:1},
+  {id:'biscuit',n:'بسكوت',          cat:'bakery',unit:'باكت', cost:800, price:1300, d:35, e:1.4},
+  {id:'chips',  n:'شيبسي',          cat:'bakery',unit:'كيس', cost:600, price:1100, d:30, e:1.5},
+  {id:'deter',  n:'منظف أرضيات 2 لتر',cat:'home',unit:'زجاجة', cost:5500, price:8250, d:20, e:1.0, made:1},
+  {id:'dish',   n:'سائل أطباق',     cat:'home', unit:'زجاجة', cost:1800, price:2850, d:22, e:1.2},
+  {id:'tissue', n:'مناديل',         cat:'home', unit:'باكت', cost:1200, price:2000, d:28, e:1.3},
+  {id:'bags',   n:'أكياس زبالة',    cat:'home', unit:'رول', cost:900, price:1550, d:18, e:1.2},
+  {id:'shampoo',n:'شامبو',          cat:'care', unit:'زجاجة', cost:4200, price:6600, d:12, e:0.9},
+  {id:'paste_t',n:'معجون أسنان',    cat:'care', unit:'أنبوبة', cost:2600, price:4200, d:14, e:1.0},
+  {id:'soap',   n:'صابون',          cat:'care', unit:'قطعة', cost:700, price:1200, d:25, e:1.2},
+  {id:'diaper', n:'حفاضات',         cat:'baby', unit:'باكت', cost:9500, price:14300, d:10, e:0.8},
+  {id:'frozen', n:'خضار مجمد',      cat:'frozen',unit:'كيس', cost:2500, price:3950, d:15, e:1.1, perish:9999},
+  {id:'ice',    n:'آيس كريم',       cat:'frozen',unit:'علبة', cost:1800, price:3100, d:18, e:1.3, perish:9999}
 ];
 const PROD = {}; PRODUCTS.forEach(p => PROD[p.id] = p);
 const RMAP = {}; RM.forEach(r => RMAP[r.id] = r);
@@ -234,8 +251,8 @@ const CROP = {}; CROPS.forEach(c => CROP[c.id] = c);
 
 /* livestock: units of 1 head (cow) or 10 birds (poultry) */
 const ANIMALS = [
-  {id:'cow',   n:'بقرة حلوب', price:2500000, feed:6000, out:'r_milk', outPerDay:12, vet:1000, life:1200},
-  {id:'hen',   n:'دجاج بياض (10)', price:350000, feed:1000, out:'eggs', outPerDay:0.5, vet:100, life:600}
+  {id:'cow',   n:'بقرة حلوب', price:1500000, feed:6000, out:'r_milk', outPerDay:16, vet:1000, life:1200},
+  {id:'hen',   n:'دجاج بياض (10)', price:200000, feed:1000, out:'eggs', outPerDay:0.8, vet:100, life:600}
 ];
 const ANIMAL = {}; ANIMALS.forEach(a => ANIMAL[a.id] = a);
 
@@ -254,18 +271,18 @@ const RECIPE = {}; RECIPES.forEach(r => RECIPE[r.id] = r);
 
 /* factory types: buy price, daily rent, production lines */
 const FACTORIES = [
-  {id:'mill',   n:'مطحن دقيق',        price:6000000,  rent:90000,  lines:2, recipes:['r_flour']},
-  {id:'bakery', n:'مخبز ومكرونة',     price:7500000, rent:110000, lines:2, recipes:['r_bread','r_pasta']},
-  {id:'dairy',  n:'مصنع ألبان',       price:8500000, rent:130000, lines:2, recipes:['r_cheese','r_yogurt']},
-  {id:'can',    n:'مصنع معلبات وعصائر',price:8000000,rent:120000, lines:2, recipes:['r_paste','r_juice']},
-  {id:'chem',   n:'مصنع منظفات',      price:6500000, rent:100000, lines:1, recipes:['r_deter']}
+  {id:'mill',   n:'مطحن دقيق',        price:4500000,  rent:90000,  lines:2, recipes:['r_flour']},
+  {id:'bakery', n:'مخبز ومكرونة',     price:5500000, rent:110000, lines:2, recipes:['r_bread','r_pasta']},
+  {id:'dairy',  n:'مصنع ألبان',       price:6500000, rent:130000, lines:2, recipes:['r_cheese','r_yogurt']},
+  {id:'can',    n:'مصنع معلبات وعصائر',price:6000000,rent:120000, lines:2, recipes:['r_paste','r_juice']},
+  {id:'chem',   n:'مصنع منظفات',      price:5000000, rent:100000, lines:1, recipes:['r_deter']}
 ];
 const FACTORY = {}; FACTORIES.forEach(f => FACTORY[f.id] = f);
 
 const TRUCKS = [
-  {id:'van',   n:'فان توزيع',        price:3500000, cap:1200,  speed:60, fuel:300, wage:25000, refrig:0},
-  {id:'fridge',n:'تريلا مبردة',      price:9500000, cap:2500,  speed:55, fuel:500, wage:45000, refrig:1},
-  {id:'trailer',n:'تريلا كبيرة',     price:15000000,cap:6000, speed:45, fuel:800, wage:60000, refrig:0}
+  {id:'van',   n:'فان توزيع',        price:2500000, cap:1200,  speed:60, fuel:300, wage:25000, refrig:0},
+  {id:'fridge',n:'تريلا مبردة',      price:7000000, cap:2500,  speed:55, fuel:500, wage:45000, refrig:1},
+  {id:'trailer',n:'تريلا كبيرة',     price:11000000,cap:6000, speed:45, fuel:800, wage:60000, refrig:0}
 ];
 const TRUCK = {}; TRUCKS.forEach(t => TRUCK[t.id] = t);
 
@@ -344,6 +361,7 @@ const Ledger = {
     G.factories.forEach(f => { rent += f.rent; wages += (f.workers||0) * CFG.staffWage; });
     G.farms.forEach(f => { wages += (f.workers||0) * CFG.staffWage;
       const plots = (f.plots||[]).filter(p => p.crop).length; rent += plots * CFG.farmWaterCost; });
+    G.trucks.forEach(t => { wages += TRUCK[t.type].wage; });
     G.loans.forEach(l => { interest += Math.round(l.principal * CFG.loanRate) + (l.installment||0); });
     return {rent, wages, interest, total: rent + wages + interest};
   }
@@ -426,7 +444,7 @@ function newGame(){
   });
   const stockValue = Inv.value(st);
   const fixed = st.fixtures + TRUCK.van.price;
-  const equity = 26000000; // 260,000 EGP owner capital
+  const equity = 19000000; // 190,000 EGP owner capital: stock and fixtures, plus about 60,000 cash
   G.acc.equity = -equity;
   G.acc.inv = stockValue;
   G.acc.fixed = fixed;
@@ -440,6 +458,7 @@ function newGame(){
   G.rep = 70;
   G.stats = {rev:0, gross:0, net:0, units:0, prodUnits:0, harvest:0, transfers:0, trips:0, days:0};
   G.log.push({d:1, h:8, t:'بدأت شركتك بفرع واحد ومخزن وفان توزيع. المحفظة ' + M.f0(G.acc.cash) + ' ج.م.'});
+  G.dayStart = {day: 1, rev: 0, exp: 0};
   return G;
 }
 
@@ -614,9 +633,10 @@ const Sim = {
         const price = st.prices[p.id] || p.price;
         const el = Math.pow(p.price / Math.max(1, price), p.e * 1.35);
         const cp = G.comp.prices[p.id];
-        const compF = cp ? clamp(Math.pow(cp / Math.max(1, price), 0.8), 0.5, 1.6) : 1;
+        const compF = cp ? clamp(Math.pow(cp / Math.max(1, price), 1.1), 0.45, 1.6) : 1;
+        const crowd = 1 - 0.035 * Math.max(0, (G.comp.branches || 1) - 1);
         const repF = 0.75 + 0.5 * ((G.rep == null ? 70 : G.rep) / 100);
-        let q = base * el * compF * repF;
+        let q = base * el * compF * repF * crowd;
         q = Math.min(q, budget);
         if (stock <= 0){ lost += Math.round(base); return; }
         const sell = Math.min(stock, Math.round(q));
@@ -700,7 +720,7 @@ const Sim = {
       f.maint = clamp((f.maint == null ? 100 : f.maint) - 0.8, 0, 100);
       f.idleDays = f.lines.some(l => l.order) ? 0 : (f.idleDays || 0) + 1; });
     G.farms.forEach(f => { wages += (f.workers || 0) * CFG.staffWage; });
-    G.trucks.forEach(t => { if (t.trip) wages += TRUCK[t.type].wage; });
+    G.trucks.forEach(t => { wages += TRUCK[t.type].wage; });
     if (rent > 0) Ledger.cashOut(G, rent, 'إيجارات اليوم', 'rent', 'rent');
     if (wages > 0) Ledger.cashOut(G, wages, 'أجور اليوم', 'wages', 'wages');
 
@@ -728,6 +748,13 @@ const Sim = {
     G.prevNet = pnl.net;
     G.stats.rev = 0; G.stats.units = 0; G.stats.gross = 0;
     G.stores.forEach(s => { s.revToday = 0; s.unitsToday = 0; s.lost = 0; s.sold = {}; });
+
+    if (typeof Metrics !== 'undefined'){
+      Metrics.snapshot(G);
+      G.rateHistory = (G.rateHistory || []);
+      G.rateHistory.push(Metrics.runRate(G).total);
+      if (G.rateHistory.length > 40) G.rateHistory.shift();
+    }
 
     // monthly tax
     if (d % 30 === 0){
@@ -768,7 +795,8 @@ const Sim = {
     COMP_ITEMS.forEach(id => {
       const mine = G.stores[0] ? G.stores[0].prices[id] : PROD[id].price;
       const cp = c.prices[id];
-      let target = Math.round(Math.min(PROD[id].price * 1.12, mine * (0.97 + RNG.noise(G, 0.03))));
+      const cut = 0.97 - 0.015 * Math.max(0, c.branches - 1);
+      let target = Math.round(Math.min(PROD[id].price * 1.12, Math.max(PROD[id].price * 0.82, mine * (cut + RNG.noise(G, 0.03)))));
       if (RNG.chance(G, 0.06)) target = Math.round(target * 0.9); // promo day
       c.prices[id] = Math.max(100, Math.round((cp * 0.65 + target * 0.35) * (1 + RNG.noise(G, 0.012))));
     });
@@ -956,7 +984,7 @@ const Act = {
 
   buyFarm(G, plots){
     plots = plots || 2;
-    const price = 1500000 * plots;
+    const price = 1000000 * plots;
     if (G.acc.cash < price) return {ok:false, err:'النقدية مش كافية — الأرض ' + M.f0(price) + ' ج.م'};
     Ledger.post(G, 'شراء أرض زراعية', 'capex', [{a:'fixed', dr: price}, {a:'cash', dr: -price}]);
     const f = {id:'fm' + (G.seq++), kind:'farm', n:'مزرعة ' + (G.farms.length + 1), workers: 2, irrig: 0,
@@ -1078,7 +1106,7 @@ const Act = {
   },
 
   openStore(G, city){
-    const price = 4500000;
+    const price = 3000000;
     if (G.acc.cash < price) return {ok:false, err:'النقدية مش كافية (' + M.f0(price) + ' ج.م)'};
     Ledger.post(G, 'فتح فرع جديد', 'capex', [{a:'fixed', dr: price}, {a:'cash', dr: -price}]);
     const st = {id:'st' + (G.seq++), kind:'store', n:'فرع ' + (city || 'أسيوط') + ' ' + (G.stores.length+1), level:1,
@@ -1139,8 +1167,118 @@ const Act = {
 
 const STORE_LEVELS = {
   1: {n:'بقالة', cap:3500, rent:120000, cost:0},
-  2: {n:'سوبر ماركت', cap:9000, rent:260000, cost:7000000},
-  3: {n:'هايبر ماركت', cap:22000, rent:520000, cost:18000000}
+  2: {n:'سوبر ماركت', cap:9000, rent:260000, cost:4500000},
+  3: {n:'هايبر ماركت', cap:22000, rent:520000, cost:12000000}
+};
+
+/* ==== 55-metrics.js ==== */
+/* ---------------- run-rate forecast: what the business earns per day right now ---------------- */
+const Metrics = {
+  footfall(){ if (!CFG._fs){ CFG._fs = CFG.storeFootfall.reduce((a,b)=>a+b,0); } return CFG._fs; },
+
+  /* expected units sold per day for one product in one store, using the same demand model as sales */
+  unitsPerDay(G, st, p){
+    const price = st.prices[p.id] || p.price;
+    const daily = p.d * (this.footfall() / 24) * (1 + (st.level - 1) * 0.55);
+    const el = Math.pow(p.price / Math.max(1, price), p.e * 1.35);
+    const cp = G.comp.prices[p.id];
+    const compF = cp ? clamp(Math.pow(cp / Math.max(1, price), 1.1), 0.45, 1.6) : 1;
+    const crowd = 1 - 0.035 * Math.max(0, (G.comp.branches || 1) - 1);
+    const repF = 0.75 + 0.5 * ((G.rep == null ? 70 : G.rep) / 100);
+    const demand = daily * el * compF * repF * crowd;
+    const stock = Inv.get(st, p.id);
+    const throughput = (st.staff || 0) * 26 * 24;
+    return Math.max(0, Math.min(demand, stock, throughput));
+  },
+
+  retail(G){
+    let profit = 0, units = 0, missing = 0;
+    G.stores.forEach(st => {
+      if (!st.open) return;
+      let storeUnits = 0;
+      PRODUCTS.forEach(p => {
+        const u = this.unitsPerDay(G, st, p);
+        if (u <= 0){ if (Inv.get(st, p.id) <= 0) missing++; return; }
+        const price = st.prices[p.id] || p.price;
+        /* margin measured against market wholesale cost, so factory savings are counted once,
+           in the factory term below, and not again here */
+        const cost = p.cost;
+        profit += u * (price - cost);
+        storeUnits += u;
+      });
+      profit -= storeUnits * CFG.utilPerUnit;
+      units += storeUnits;
+    });
+    return {profit: Math.round(profit), units: Math.round(units), missing};
+  },
+
+  factories(G){
+    let profit = 0, running = 0, idle = 0;
+    G.factories.forEach(f => {
+      f.lines.forEach(l => {
+        if (!l.order){ idle++; return; }
+        const rec = RECIPE[l.order.rid];
+        const outQty = rec.qty * l.order.batches;
+        const value = outQty * ((PROD[rec.out] && PROD[rec.out].cost) || 0);
+        const gain = value - l.order.rawCost - l.order.energy;
+        profit += gain * (24 / Math.max(1, l.order.hours));
+        running++;
+      });
+    });
+    return {profit: Math.round(profit), running, idle};
+  },
+
+  farms(G){
+    let crops = 0, animals = 0;
+    G.farms.forEach(f => {
+      f.plots.forEach(p => {
+        if (!p.crop || p.ready) return;
+        const c = CROP[p.crop];
+        const val = c.yield * (G.market[c.rm] ? G.market[c.rm].p : 1000) * clamp(G.weather.yieldMod || 1, 0.5, 1.3);
+        const cost = c.seed + c.fert;
+        const days = c.hours / 24;
+        crops += (val - cost) / days;
+      });
+      ANIMALS.forEach(a => {
+        const n = f.animals[a.id] || 0;
+        if (!n) return;
+        const price = a.out === 'eggs' ? 300 : (G.market[a.out] ? G.market[a.out].p : 1800);
+        animals += n * (a.outPerDay * price - a.feed - a.vet / 10);
+      });
+    });
+    return {profit: Math.round(crops + animals), crops: Math.round(crops), animals: Math.round(animals)};
+  },
+
+  fixed(G){
+    let rent = 0, wages = 0, interest = 0;
+    G.stores.forEach(s => { rent += s.rent; wages += (s.staff||0) * CFG.staffWage; });
+    G.whs.forEach(w => { rent += w.rent; wages += (w.staff||1) * CFG.staffWage; });
+    G.factories.forEach(f => { rent += f.rent; wages += (f.workers||0) * CFG.staffWage; });
+    G.farms.forEach(f => { wages += (f.workers||0) * CFG.staffWage;
+      const plots = (f.plots||[]).filter(p => p.crop).length; rent += plots * CFG.farmWaterCost; });
+    G.trucks.forEach(t => { wages += TRUCK[t.type].wage; });
+    G.loans.forEach(l => { interest += Math.round(l.principal * CFG.loanRate); });
+    return {rent, wages, interest, total: rent + wages + interest};
+  },
+
+  runRate(G){
+    const r = this.retail(G), f = this.factories(G), fa = this.farms(G), fx = this.fixed(G);
+    const total = r.profit + f.profit + fa.profit - fx.total;
+    const daysPerMin = G.speed > 0 ? (CFG.speeds[G.speed] * 60) / 24 : 0;
+    return {total, retail: r.profit, factories: f.profit, farms: fa.profit, fixed: fx.total,
+      perMin: Math.round(total * daysPerMin), running: f.running, idle: f.idle,
+      missing: r.missing, crops: fa.crops, animals: fa.animals};
+  },
+
+  /* realised profit so far today (ticks while the clock runs) */
+  today(G){
+    const s = G.dayStart || {rev:0, exp:0, day:G.day};
+    if (s.day !== G.day) return 0;
+    return Math.round((Ledger.revenue(G) - s.rev) - (Ledger.expenses(G) - s.exp));
+  },
+  snapshot(G){
+    G.dayStart = {day: G.day, rev: Ledger.revenue(G), exp: Ledger.expenses(G)};
+  }
 };
 
 /* ==== 60-ui.js ==== */
@@ -1226,12 +1364,13 @@ const UI = {
     const next = objs.filter(o => !G.done[o[0]]).slice(0,3);
 
     let h = '';
+    h += this.rateCard(G);
     h += '<div class="kpigrid">' +
       this.kpi('صافي الربح اليوم', M.f0(dayProfit), 'أمس', dayProfit >= 0 ? 'good' : 'bad') +
       this.kpi('إيراد اليوم', M.f0(G.stats.rev), M.qty(G.stats.units) + ' وحدة') +
       this.kpi('الأصول', M.short(Ledger.assets(G)), 'قروض ' + M.short(Math.abs(G.acc.loans))) +
       this.kpi('حصة السوق', Math.round((1 - G.comp.share) * 100) + '%', G.comp.name + ' ' + Math.round(G.comp.share*100) + '%') +
-      this.kpi('تكلفة ثابتة/يوم', M.f0(Ledger.fixedDaily(G).total), 'بتتدفع مهما بعت', 'wide') +
+      this.kpi('تدفق نقدي ثابت/يوم', M.f0(Ledger.fixedDaily(G).total), 'إيجار وأجور وأقساط — بيتدفع مهما بعت', 'wide') +
       '</div>';
 
     h += this.card('سلسلة الإنتاج', '<div class="chainrow">' +
@@ -1266,6 +1405,38 @@ const UI = {
     h = top + h;
     if (G.intro) h += this.introCard(G);
     return h;
+  },
+
+  rateCard(G){
+    const r = Metrics.runRate(G);
+    const today = Metrics.today(G);
+    const paused = !(G.speed > 0);
+    const sign = r.total >= 0 ? '+' : '−';
+    const cls = r.total >= 0 ? 'good' : 'bad';
+    const parts = [];
+    parts.push('<div class="rate"><b class="' + cls + '" dir="ltr">' + sign + M.f0(Math.abs(r.total)) + '</b><span>ج.م / يوم</span></div>');
+    parts.push('<div class="rate2"><span dir="ltr">' + (paused ? 'موقوف' : (r.perMin >= 0 ? '+' : '−') + M.f0(Math.abs(r.perMin)) + ' ج.م/دقيقة') +
+      '</span><em>' + (paused ? 'الوقت واقف' : 'بسرعة ×' + G.speed) + '</em></div>');
+    const hist = (G.rateHistory || []).slice(-24);
+    if (hist.length > 2){
+      const mx = Math.max.apply(null, hist.map(Math.abs).concat([1]));
+      parts.push('<div class="spark">' + hist.map(v => '<i class="' + (v < 0 ? 'neg' : '') + '" style="height:' +
+        Math.max(3, Math.round(Math.abs(v) / mx * 26)) + 'px"></i>').join('') + '</div>' +
+        '<div class="muted small">آخر ' + hist.length + ' يوم — كل عمود ربح يوم</div>');
+    }
+    parts.push('<div class="line"><span>ربح النهاردة (بيتحسب مع الوقت)</span><b dir="ltr" class="' + (today >= 0 ? 'good' : 'bad') + '">' + M.f0(today) + '</b></div>');
+    const rows = [
+      ['من الفروع', r.retail],
+      ['من المصانع', r.factories],
+      ['من المزارع', r.farms],
+      ['تكلفة ثابتة', -r.fixed]
+    ].filter(x => Math.abs(x[1]) > 0);
+    parts.push(rows.map(([n,v]) => '<div class="line small"><span class="muted">' + n + '</span><span dir="ltr" class="' + (v<0?'bad':'good') + '">' + (v<0?'−':'+') + M.f0(Math.abs(v)) + '</span></div>').join(''));
+    let why = '';
+    if (r.idle) why += r.idle + ' خط إنتاج واقف. ';
+    if (r.missing) why += r.missing + ' صنف ناقص على الرف. ';
+    if (why) parts.push('<div class="muted small">' + why + 'الرقم ده تقدير على وضعك الحالي — بيتغير أول ما تغيّر حاجة.</div>');
+    return this.card('بتكسب دلوقتي', parts.join(''), '<em class="ratehint">تقدير مش رصيد</em>');
   },
 
   issues(G){
@@ -1369,7 +1540,7 @@ Object.assign(UI, {
         '<div class="btnrow">' + this.btn('تحويل من هنا','transferSheet','sm','data-x1="' + w.id + '"') +
         this.btn('شراء مواد خام','rmSheet','sm','data-x1="' + w.id + '"') + '</div>');
     });
-    h += this.card('شراء مخزن جديد', '<div class="muted small">سعة 15,000 وحدة · 90,000 ج.م · إيجار 700/يوم</div>' +
+    h += this.card('شراء مخزن جديد', '<div class="muted small">سعة 15,000 وحدة · 60,000 ج.م · إيجار 700/يوم</div>' +
       this.btn('ابني مخزن (90,000)','buyWh','primary'));
     return h;
   },
@@ -1377,8 +1548,8 @@ Object.assign(UI, {
   farmTab(G){
     let h = '';
     if (!G.farms.length){
-      h += this.card('اشتري أرض زراعية', '<div class="muted small">كل فدان 15,000 ج.م. تقدر تزرع قمح وطماطم وبطاطس وموالح وبصل، وتربي بقر ودجاج.</div>' +
-        '<div class="chips">' + [2,4,6].map(n => '<button class="chip" data-a="buyFarm" data-x1="' + n + '">' + n + ' فدان · ' + M.f0(n*1500000) + '</button>').join('') + '</div>');
+      h += this.card('اشتري أرض زراعية', '<div class="muted small">كل فدان 10,000 ج.م. تقدر تزرع قمح وطماطم وبطاطس وموالح وبصل، وتربي بقر ودجاج.</div>' +
+        '<div class="chips">' + [2,4,6].map(n => '<button class="chip" data-a="buyFarm" data-x1="' + n + '">' + n + ' فدان · ' + M.f0(n*1000000) + '</button>').join('') + '</div>');
       return h;
     }
     G.farms.forEach(f => {
@@ -1510,7 +1681,7 @@ Object.assign(UI, {
     h += this.card('التكلفة الثابتة', '<div class="line"><span>إيجارات</span><span>' + M.f0(fixed.rent) + ' /يوم</span></div>' +
       '<div class="line"><span>أجور</span><span>' + M.f0(fixed.wages) + ' /يوم</span></div>' +
       '<div class="line"><span>أقساط وفوائد</span><span>' + M.f0(fixed.interest) + ' /يوم</span></div>' +
-      '<div class="line total"><span>الإجمالي</span><b>' + M.f0(fixed.total) + ' /يوم</b></div>' +
+      '<div class="line total"><span>إجمالي الالتزام اليومي</span><b>' + M.f0(fixed.total) + ' /يوم</b></div>' +
       '<div class="muted small">ده اللي بيتدفع كل يوم مهما بِعت. كل فرع/مصنع/مزرعة/عامل/قرض بيزود الرقم ده.</div>');
     const expRows = EXPENSE_ORDER.filter(a => Math.abs(G.acc[a]||0) > 0).map(a => {
       const v = G.acc[a];
@@ -1668,6 +1839,27 @@ Object.assign(UI, {
 /* ---------------- app: loop, dispatch ---------------- */
 let G = null, lastFrame = 0, acc = 0, lastRender = 0, toastT = 0;
 
+let deltaT = 0;
+function showDelta(amount, reason){
+  let el = document.getElementById('delta');
+  if (!el){ el = document.createElement('div'); el.id = 'delta'; document.body.appendChild(el); }
+  const up = amount >= 0;
+  el.className = 'show' + (up ? '' : ' bad');
+  el.innerHTML = '<b dir="ltr">' + (up ? '+' : '−') + M.f0(Math.abs(amount)) + '</b> ج.م/يوم · ' + reason;
+  clearTimeout(deltaT);
+  deltaT = setTimeout(() => { el.className = up ? '' : 'bad'; }, 4200);
+}
+
+const REASON = {
+  buyFactory: 'مصنع جديد', leaseFactory: 'مصنع بالإيجار', hire: 'موظف إضافي', fire: 'تقليل موظفين',
+  priceAdj: 'تغيير سعر', priceSet: 'تغيير سعر', costPlus: 'تسعير جديد', undercut: 'قطع أسعار المنافس',
+  undercutAll: 'قطع أسعار المنافس', buyTruck: 'شاحنة', buyAnimals: 'حيوانات', plant: 'زراعة', plantCrop: 'زراعة',
+  buyFarm: 'أرض زراعية', buyWh: 'مخزن جديد', newStore: 'فرع جديد', upgrade: 'تطوير فرع', loan: 'قرض جديد',
+  maintain: 'صيانة', irrigate: 'شبكة ري', buyRM: 'شراء خام', fillStore: 'أمر شراء', tGo: 'نقل بضاعة',
+  prodGo: 'تشغيل إنتاج', harvest: 'حصاد', harvestAll: 'حصاد', autoToggle: 'التوريد التلقائي'
+};
+const RATE_ACTIONS = Object.keys(REASON);
+
 function replaceGame(ng){ G = window.G = ng; }
 
 function toast(msg, bad){
@@ -1749,8 +1941,8 @@ const H = {
     render(true);
   },
   buyWh(G){
-    if (G.acc.cash < 9000000) return toast('النقدية مش كافية', true);
-    Ledger.post(G, 'بناء مخزن', 'capex', [{a:'fixed', dr:9000000}, {a:'cash', dr:-9000000}]);
+    if (G.acc.cash < 6000000) return toast('النقدية مش كافية', true);
+    Ledger.post(G, 'بناء مخزن', 'capex', [{a:'fixed', dr:6000000}, {a:'cash', dr:-6000000}]);
     G.whs.push({id:'wh' + (G.seq++), kind:'wh', n:'مخزن ' + (G.whs.length+1), cap:15000, rent:700, inv:{}, staff:1});
     toast('المخزن جاهز'); render(true);
   },
@@ -1851,7 +2043,22 @@ document.addEventListener('click', ev => {
   const act = el.getAttribute('data-a');
   if (!H[act]) { console.warn('no handler', act); return; }
   const a = {x1: el.getAttribute('data-x1'), x2: el.getAttribute('data-x2'), x3: el.getAttribute('data-x3')};
+  const watch = RATE_ACTIONS.indexOf(act) >= 0;
+  const before = watch ? Metrics.runRate(G) : null;
   try { H[act](G, a); } catch(e){ console.error(e); toast('حصل خطأ: ' + e.message, true); }
+  if (watch && before){
+    const after = Metrics.runRate(G);
+    const diff = after.total - before.total;
+    if (Math.abs(diff) >= 1500){
+      let why = REASON[act] || 'قرار';
+      if ((act === 'buyFactory' || act === 'leaseFactory') && after.idle && diff < 0) why += ' — لسه من غير خام';
+      if (act === 'hire' && diff < 0) why += ' — الأجر بيزيد قبل ما يزيد البيع';
+      if (act === 'priceAdj' || act === 'priceSet' || act === 'costPlus' || act === 'undercut') {
+        why += diff > 0 ? ' — الهامش اتحسن' : ' — السعر بيقلل المكسب';
+      }
+      showDelta(diff, why);
+    }
+  }
   if (!G.demo) Save.save(G);
 });
 
