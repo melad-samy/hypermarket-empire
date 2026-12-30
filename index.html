@@ -133,12 +133,15 @@ body.sheet-open #nav{display:none}
 .spark{display:flex;align-items:flex-end;gap:2px;height:30px;margin:8px 0 2px;direction:ltr}
 .spark i{flex:1 1 0;background:#2f8f63;border-radius:2px;min-height:3px;opacity:.85}
 .spark i.neg{background:#7a2222}
+
+#nav button{position:relative}
+#nav .dot{position:absolute;top:2px;left:50%;margin-left:10px;width:7px;height:7px;border-radius:50%;background:#ff6b6b;display:block}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div id="toast"></div>
-<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 23:32", at:"2026-12-30T21:32:37.592Z"};
+<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 23:36", at:"2026-12-30T21:36:30.564Z"};
 
 /* ==== 00-money.js ==== */
 /* money: everything is integer piasters (1 EGP = 100 piasters) */
@@ -462,6 +465,7 @@ function newGame(){
   COMP_ITEMS.forEach(id => { G.comp.prices[id] = Math.round(PROD[id].price * 0.985); });
 
   G.rep = 70;
+  Wholesale.init(G);
   G.stats = {rev:0, gross:0, net:0, units:0, prodUnits:0, harvest:0, transfers:0, trips:0, days:0};
   G.log.push({d:1, h:8, t:'بدأت شركتك بفرع واحد ومخزن وفان توزيع. المحفظة ' + M.f0(G.acc.cash) + ' ج.م.'});
   G.dayStart = {day: 1, rev: 0, exp: 0};
@@ -512,10 +516,250 @@ const Save = {
       if (!G || G.v !== SAVE_VERSION) return null;
       if (!G.acc) Ledger.init(G);
       migrateExpenses(G);
+      if (!G.wh) Wholesale.init(G);
       return G;
     } catch(e){ return null; }
   },
   wipe(){ try { localStorage.removeItem(SAVE_KEY); } catch(e){} }
+};
+
+/* ==== 35-wholesale.js ==== */
+/* ---------------- wholesale: the warehouse as a second sales channel ---------------- */
+const BUYERS = [
+  {id:'b_factory', n:'مصنع الوادي للزيوت', kind:'factory', dist:45, pay:1.00, repeat:1,
+   wants:['r_wheat','r_tomato','r_citrus','r_milk'], label:'مصنع'},
+  {id:'b_trader',  n:'تاجر جملة — الحاج سيد', kind:'trader', dist:25, pay:0.93, haggle:1,
+   wants:['rice','sugar','oil','flour','pasta','water','soda','deter'], label:'تاجر'},
+  {id:'b_chain',   n:'هايبر المدينة (منافس)', kind:'rival', dist:30, pay:0.90,
+   wants:['rice','sugar','oil','milk','cheese','bread','tomato','water'], label:'منافس'},
+  {id:'b_market',  n:'سوبر ماركت النور', kind:'retail', dist:18, pay:0.97,
+   wants:['rice','pasta','cheese','yogurt','juice','bread','eggs','deter'], label:'سوبر ماركت'},
+  {id:'b_hotel',   n:'فندق أسيوط بلازا', kind:'hotel', dist:22, pay:1.02,
+   wants:['cheese','yogurt','juice','eggs','beef','chicken','tomato'], label:'فندق'}
+];
+const BUYER = {}; BUYERS.forEach(b => BUYER[b.id] = b);
+
+const Wholesale = {
+  init(G){
+    G.wh = {rep: 50, offers: [], contracts: [], blocked: {}, history: [], seq: 1};
+  },
+
+  priceFor(G, buyer, sku){
+    const p = PROD[sku], rm = RMAP[sku];
+    const base = p ? p.cost : (rm ? (G.market[sku] ? G.market[sku].p : rm.base) : 1000);
+    /* wholesale sits under shelf price: raw material near market, finished goods near cost + a little */
+    const factor = p ? (0.98 + (buyer.pay - 1) * 0.5) : (0.97 * buyer.pay);
+    return Math.max(50, Math.round(base * factor * (0.97 + RNG.range(G, 0, 0.06)) / 25) * 25);
+  },
+
+  /* one new offer from a random buyer that has something to buy */
+  makeOffer(G){
+    const w = G.wh;
+    const rep = w.rep;
+    const pool = BUYERS.filter(b => !(w.blocked[b.id] > G.day));
+    if (!pool.length) return null;
+    const buyer = RNG.pick(G, pool);
+    const sku = RNG.pick(G, buyer.wants);
+    const base = PROD[sku] ? PROD[sku].d * 3 : 400;
+    const scale = 0.6 + rep / 100 * 1.6;
+    const qty = Math.max(40, Math.round(base * scale * RNG.range(G, 0.7, 1.3) / 10) * 10);
+    const price = this.priceFor(G, buyer, sku);
+    const days = Math.round(RNG.range(G, 2, 5) + rep / 40);
+    return {id: 'of' + (w.seq++), buyer: buyer.id, sku, qty, price,
+      madeDay: G.day, dueDay: G.day + days, repeat: buyer.repeat ? 1 : 0};
+  },
+
+  day(G){
+    const w = G.wh;
+    if (!w) return;
+    /* expire old offers */
+    const before = w.offers.length;
+    w.offers = w.offers.filter(o => o.dueDay >= G.day);
+    /* new offers: more when he has a warehouse with stock and a good name */
+    const stocked = G.whs.some(x => Inv.total(x) > 200);
+    let chance = 0.25 + w.rep / 400 + (stocked ? 0.25 : 0);
+    if (w.offers.length < 4 && RNG.chance(G, chance)){
+      const o = this.makeOffer(G);
+      if (o){
+        w.offers.push(o);
+        G.log.push({d:G.day, h:8, t:'عرض جملة جديد من ' + BUYER[o.buyer].n + ': ' + M.qty(o.qty) + ' ' +
+          unitOf(o.sku) + ' ' + nameOf(o.sku) + ' — لازم يخلص يوم ' + o.dueDay});
+      }
+    }
+    /* deadlines */
+    w.contracts.forEach(c => {
+      if (c.done) return;
+      if (G.day > c.dueDay){
+        c.done = 'late'; c.doneDay = G.day;
+        /* whatever he gathered goes back to the warehouse */
+        if (c.collected > 0 && G.whs.length){
+          Inv.add(G.whs[0], c.sku, c.collected, Math.round((c.cost || 0) / Math.max(1, c.collected)));
+          c.collected = 0;
+        }
+        w.rep = clamp(w.rep - 12, 0, 100);
+        w.blocked[c.buyer] = G.day + 10;
+        const pen = Math.round(c.qty * c.price * 0.1);
+        if (pen > 0) Ledger.cashOut(G, pen, 'غرامة تأخير ' + BUYER[c.buyer].n, 'other', 'other');
+        G.log.push({d:G.day, h:9, t:'فات ميعاد طلب ' + BUYER[c.buyer].n + ' — غرامة ' + M.f0(pen) +
+          ' ج.م والعميل وقف التعامل 10 أيام'});
+      }
+    });
+    w.contracts = w.contracts.filter(c => !c.done || (G.day - (c.doneDay || 0)) < 3);
+  },
+
+  accept(G, id){
+    const w = G.wh;
+    const i = w.offers.findIndex(o => o.id === id);
+    if (i < 0) return {ok:false, err:'العرض خلص'};
+    const o = w.offers[i];
+    if (o.dueDay < G.day) return {ok:false, err:'العرض انتهى'};
+    w.offers.splice(i, 1);
+    w.contracts.push({id: o.id, buyer: o.buyer, sku: o.sku, qty: o.qty, price: o.price,
+      dueDay: o.dueDay, done: null, repeat: o.repeat, collected: 0, cost: 0});
+    G.log.push({d:G.day, h:G.hour, t:'قبلت طلب ' + BUYER[o.buyer].n + ': ' + M.qty(o.qty) + ' ' + unitOf(o.sku) +
+      ' × ' + M.f0(o.price) + ' = ' + M.f0(o.qty * o.price) + ' ج.م — التسليم قبل يوم ' + o.dueDay});
+    return {ok:true};
+  },
+
+  decline(G, id){
+    const w = G.wh;
+    const i = w.offers.findIndex(o => o.id === id);
+    if (i < 0) return {ok:false, err:'العرض خلص'};
+    const o = w.offers[i];
+    w.offers.splice(i, 1);
+    if (BUYER[o.buyer].kind === 'trader') w.rep = clamp(w.rep - 1, 0, 100);
+    return {ok:true};
+  },
+
+  /* gather stock from warehouses into the contract; nothing is sold yet */
+  collect(G, contractId){
+    const c = G.wh.contracts.find(x => x.id === contractId && !x.done);
+    if (!c) return {ok:false, err:'الطلب مش موجود'};
+    if (c.shipping) return {ok:false, err:'الشحنة في الطريق'};
+    let need = c.qty - (c.collected || 0);
+    if (need <= 0) return {ok:false, err:'الطلب مكتمل — ابعته'};
+    let moved = 0;
+    G.whs.forEach(w => {
+      if (need <= 0) return;
+      const have = Inv.get(w, c.sku);
+      if (have <= 0) return;
+      const take = Math.min(have, need);
+      const unit = Inv.take(w, c.sku, take);
+      if (unit == null) return;
+      c.collected = (c.collected || 0) + take;
+      c.cost = (c.cost || 0) + unit * take;
+      need -= take; moved += take;
+    });
+    if (!moved) return {ok:false, err:'مفيش بضاعة في المخازن'};
+    G.log.push({d:G.day, h:G.hour, t:'جمعت ' + M.qty(moved) + ' ' + unitOf(c.sku) + ' لطلب ' + BUYER[c.buyer].n +
+      ' (' + M.qty(c.collected) + '/' + M.qty(c.qty) + ')'});
+    return {ok:true, moved};
+  },
+
+  /* what he can see before accepting: can this be filled, and from where */
+  feasibility(G, o){
+    let stock = 0;
+    G.whs.forEach(w => { stock += Inv.get(w, o.sku); });
+    let producing = 0;
+    G.factories.forEach(f => f.lines.forEach(l => {
+      if (!l.order) return;
+      const rec = RECIPE[l.order.rid];
+      if (rec.out === o.sku) producing += Math.round(rec.qty * l.order.batches * Math.min(1, (o.dueDay - G.day + 1) * 24 / Math.max(1, l.order.hours)));
+    }));
+    const days = Math.max(0, o.dueDay - G.day);
+    return {stock, producing, days, canFill: stock + producing >= o.qty};
+  },
+
+  /* which warehouse can serve this contract */
+  stockFor(G, c){
+    let best = null;
+    G.whs.forEach(w => {
+      const q = Inv.get(w, c.sku);
+      if (q > 0 && (!best || q > best.q)) best = {wh: w, q};
+    });
+    return best;
+  },
+
+  ship(G, contractId, whId, truckId){
+    const w = G.wh;
+    const c = w.contracts.find(x => x.id === contractId && !x.done);
+    if (!c) return {ok:false, err:'الطلب مش موجود'};
+    if (G.day > c.dueDay) return {ok:false, err:'فات الميعاد'};
+    if ((c.collected || 0) < c.qty) return {ok:false, err:'لسه مجمعتش الكمية (' + M.qty(c.collected || 0) + '/' + M.qty(c.qty) + ')'};
+    const wh = Loc.get(G, whId);
+    const tr = G.trucks.find(t => t.id === truckId);
+    if (!tr) return {ok:false, err:'اختار شاحنة'};
+    if (tr.trip) return {ok:false, err:'الشاحنة في رحلة'};
+    const spec = TRUCK[tr.type];
+    if (c.qty > spec.cap) return {ok:false, err:'الحمولة أكبر من الشاحنة (' + spec.cap + ')'};
+    const buyer = BUYER[c.buyer];
+    const km = buyer.dist;
+    const fuel = Math.round(km * spec.fuel);
+    if (fuel > G.acc.cash) return {ok:false, err:'النقدية مش كافية للوقود'};
+    const cost = c.cost || 0;
+    /* goods leave his ownership: value moves from stock to goods in transit, no profit yet */
+    Ledger.post(G, 'بضاعة في الطريق ' + buyer.n, 'wip', [{a:'wip', dr: cost}, {a:'inv', dr: -cost}]);
+    Ledger.cashOut(G, fuel, 'وقود توصيل ' + buyer.n, 'fuel', 'fuel');
+    const hours = Math.max(1, Math.ceil(km / spec.speed) + 1);
+    G.trips.push({id:'tr' + (G.seq++), truckId: tr.id, from: whId, to: 'buyer:' + c.buyer,
+      items: {}, costs: {}, hours, progress: 0, km, fuel, wh: {contractId: c.id}});
+    tr.trip = true;
+    c.shipping = true;
+    G.log.push({d:G.day, h:G.hour, t:'شحنة ' + buyer.n + ' في الطريق (' + hours + ' ساعة)'});
+    return {ok:true, hours, km, fuel};
+  },
+
+  arrived(G, trip){
+    const w = G.wh;
+    const c = w.contracts.find(x => x.id === trip.wh.contractId);
+    if (!c || c.done) return;
+    const buyer = BUYER[c.buyer];
+    const rev = c.qty * c.price;
+    /* fulfilment: revenue and cost of sales recognised together, the moment the buyer takes the goods */
+    Ledger.post(G, 'بيع جملة ' + buyer.n, 'sale', [{a:'cash', dr: rev}, {a:'rev', dr: -rev}]);
+    Ledger.post(G, 'تكلفة بيع جملة ' + buyer.n, 'cogs', [{a:'cogs', dr: c.cost || 0}, {a:'wip', dr: -(c.cost || 0)}]);
+    const onTime = G.day <= c.dueDay;
+    c.done = 'ok'; c.doneDay = G.day;
+    w.rep = clamp(w.rep + (onTime ? 4 : -6), 0, 100);
+    w.history.push({day: G.day, buyer: c.buyer, qty: c.qty, rev});
+    G.log.push({d:G.day, h:G.hour, t:'سلّمت ' + M.qty(c.qty) + ' ' + unitOf(c.sku) + ' لـ' + buyer.n +
+      ' — ' + M.f0(rev) + ' ج.م' + (onTime ? '' : ' (متأخر)')});
+    if (c.repeat && onTime){
+      w.contracts.push({id:'of' + (w.seq++), buyer: c.buyer, sku: c.sku, qty: Math.round(c.qty * 1.2),
+        price: c.price, dueDay: G.day + 7, done: null, repeat: 1, standing: 1, collected: 0, cost: 0});
+      G.log.push({d:G.day, h:G.hour, t:'طلب أسبوعي متجدد من ' + buyer.n + ' — يستحق يوم ' + (G.day + 7)});
+    }
+  },
+
+  /* expected profit per day from accepted, undelivered contracts */
+  rate(G){
+    const w = G.wh;
+    if (!w) return 0;
+    let sum = 0;
+    w.contracts.forEach(c => {
+      if (c.done) return;
+      /* only count what can actually be delivered: already on the road, or stock sitting in a warehouse */
+      if (c.shipping){ sum += c.qty * (c.price - (c.cost / Math.max(1, c.qty))) / Math.max(1, c.dueDay - G.day + 1); return; }
+      const got = c.collected || 0;
+      if (got <= 0) return;
+      const gain = got * (c.price - (c.cost || 0) / Math.max(1, got));
+      const daysLeft = Math.max(1, c.dueDay - G.day + 1);
+      sum += gain / daysLeft;
+    });
+    return Math.round(sum);
+  },
+
+  bestCost(G, sku){
+    let best = 0;
+    G.whs.forEach(w => { const c = Inv.cost(w, sku); if (c > 0 && (!best || c < best)) best = c; });
+    return best || (PROD[sku] ? PROD[sku].cost : (RMAP[sku] ? RMAP[sku].base : 0));
+  },
+
+  expiring(G){
+    const w = G.wh;
+    if (!w) return [];
+    return w.offers.filter(o => o.dueDay - G.day <= 1);
+  }
 };
 
 /* ==== 40-sim.js ==== */
@@ -571,6 +815,8 @@ const Sim = {
       const t = G.trips[i];
       t.progress += 1;
       if (t.progress >= t.hours){
+        if (t.wh){ Wholesale.arrived(G, t); const tk0 = G.trucks.find(x => x.id === t.truckId);
+          if (tk0){ tk0.trip = null; tk0.km += t.km; } G.trips.splice(i, 1); continue; }
         const dest = Loc.get(G, t.to);
         let moved = 0, val = 0;
         for (const sku in t.items){
@@ -741,6 +987,9 @@ const Sim = {
       }
     });
     G.loans = G.loans.filter(l => l.principal > 0);
+
+    // wholesale market
+    if (G.wh) Wholesale.day(G);
 
     // spoilage
     Sim.spoil(G);
@@ -1269,9 +1518,10 @@ const Metrics = {
 
   runRate(G){
     const r = this.retail(G), f = this.factories(G), fa = this.farms(G), fx = this.fixed(G);
-    const total = r.profit + f.profit + fa.profit - fx.total;
+    const wh = (G.wh && typeof Wholesale !== 'undefined') ? Wholesale.rate(G) : 0;
+    const total = r.profit + f.profit + fa.profit + wh - fx.total;
     const daysPerMin = G.speed > 0 ? (CFG.speeds[G.speed] * 60) / 24 : 0;
-    return {total, retail: r.profit, factories: f.profit, farms: fa.profit, fixed: fx.total,
+    return {total, retail: r.profit, factories: f.profit, farms: fa.profit, wholesale: wh, fixed: fx.total,
       perMin: Math.round(total * daysPerMin), running: f.running, idle: f.idle,
       missing: r.missing, crops: fa.crops, animals: fa.animals};
   },
@@ -1332,8 +1582,12 @@ const UI = {
   nav(G){
     const items = [['home','الرئيسية'],['store','المتجر'],['wh','المخزن'],['farm','المزارع'],
       ['factory','المصانع'],['logi','النقل'],['market','السوق'],['fin','المالية']];
+    const w = G.wh;
+    const alert = !!(w && (((w.offers || []).length) ||
+      (w.contracts || []).some(c => !c.done && !c.shipping && c.dueDay - G.day <= 1)));
     return '<nav id="nav">' + items.map(([id,n]) =>
-      '<button data-a="tab" data-x1="' + id + '" class="' + (this.tab===id?'on':'') + '"><span>' + ICON[id] + '</span>' + n + '</button>').join('') + '</nav>';
+      '<button data-a="tab" data-x1="' + id + '" class="' + (this.tab===id?'on':'') + '"><span>' + ICON[id] + '</span>' + n +
+      (id === 'wh' && alert ? '<i class="dot"></i>' : '') + '</button>').join('') + '</nav>';
   },
 
   render(G){
@@ -1436,6 +1690,7 @@ const UI = {
       ['من الفروع', r.retail],
       ['من المصانع', r.factories],
       ['من المزارع', r.farms],
+      ['من الجملة', r.wholesale || 0],
       ['تكلفة ثابتة', -r.fixed]
     ].filter(x => Math.abs(x[1]) > 0);
     parts.push(rows.map(([n,v]) => '<div class="line small"><span class="muted">' + n + '</span><span dir="ltr" class="' + (v<0?'bad':'good') + '">' + (v<0?'−':'+') + M.f0(Math.abs(v)) + '</span></div>').join(''));
@@ -1457,6 +1712,16 @@ const UI = {
       const ready = f.plots.filter(p => p.ready).length;
       if (ready) add('محصول جاهز للحصاد في ' + f.n + ' (' + ready + ' قطعة)', 'farm');
     });
+    if (G.wh){
+      if ((G.wh.offers || []).length && UI.tab !== 'wh')
+        add((G.wh.offers.length) + ' عرض جملة مستني ردك — ' + M.f0(G.wh.offers.reduce((a,o)=>a + o.qty*o.price,0)) + ' ج.م', 'wh');
+      const exp = Wholesale.expiring(G);
+      exp.forEach(o => add('عرض جملة من ' + BUYER[o.buyer].n + ' بينتهي بكرة — ' + M.f0(o.qty * o.price) + ' ج.م', 'wh', 'bad'));
+      G.wh.contracts.filter(c => !c.done && !c.shipping).forEach(c => {
+        const left = c.dueDay - G.day;
+        if (left <= 1) add('طلب ' + BUYER[c.buyer].n + ' لازم يتشحن ' + (left <= 0 ? 'النهاردة' : 'بكرة'), 'wh', 'bad');
+      });
+    }
     G.stores.forEach(st => {
       const low = PRODUCTS.filter(p => Inv.get(st, p.id) === 0).length;
       if (low > 6) add(st.n + ': ' + low + ' صنف ناقص على الرف', 'store');
@@ -1535,7 +1800,7 @@ const UI = {
 /* ---------------- warehouses, farms, factories ---------------- */
 Object.assign(UI, {
   whTab(G){
-    let h = '';
+    let h = this.whCard(G);
     h += '<div class="kpigrid">' + G.whs.map(w => this.kpi(w.n, M.qty(Inv.total(w)) + '/' + w.cap, this.bar(Inv.total(w)/w.cap))).join('') + '</div>';
     if (G.transit.length) h += this.card('في الطريق', G.transit.map(o =>
       '<div class="logline">' + o.supplier + ' → ' + Loc.get(G,o.to).n + ' · ' + o.count + ' صنف · ' + this.hours(Math.max(0, o.arriveH - absH(G))) + '</div>').join(''));
@@ -1550,6 +1815,83 @@ Object.assign(UI, {
     h += this.card('شراء مخزن جديد', '<div class="muted small">سعة 15,000 وحدة · 60,000 ج.م · إيجار 700/يوم</div>' +
       this.btn('ابني مخزن (90,000)','buyWh','primary'));
     return h;
+  },
+
+  whCard(G){
+    const w = G.wh;
+    if (!w) return '';
+    const rep = Math.round(w.rep);
+    const offers = w.offers || [];
+    const contracts = (w.contracts || []).filter(c => !c.done);
+    let body = '<div class="line"><span>سمعتك عند تجار الجملة</span><span>' + rep + '/100</span></div>' + this.bar(rep/100) +
+      '<div class="muted small">الجملة بتبيع من المخزن بكميات كبيرة وبسعر أقل من رفّك. كل تسليم في الميعاد بيفتح عروض أكبر.</div>';
+    if (!offers.length && !contracts.length)
+      body += '<div class="muted small">مفيش عروض دلوقتي. فضّل بضاعة في المخزن — التجار بيبعتوا عروض لما يلاقوا اللي محتاجينه.</div>';
+    offers.forEach(o => {
+      const b = BUYER[o.buyer];
+      const cost = Wholesale.bestCost(G, o.sku);
+      const margin = o.price > 0 ? (o.price - cost) / o.price : 0;
+      const left = o.dueDay - G.day;
+      const feas = Wholesale.feasibility(G, o);
+      body += '<div class="prodline"><div class="line"><b>' + b.n + '</b><span class="muted">' +
+        (left <= 1 ? 'بينتهي بكرة' : 'خلال ' + left + ' يوم') + '</span></div>' +
+        '<div class="line"><span>' + M.qty(o.qty) + ' ' + unitOf(o.sku) + ' ' + nameOf(o.sku) + '</span>' +
+        '<span dir="ltr">' + M.f0(o.price) + ' ×</span></div>' +
+        '<div class="line"><span class="muted">تقدر توفره؟</span><span class="' + (feas.canFill ? 'good' : 'bad') + '">' +
+        M.qty(feas.stock) + ' في المخازن' + (feas.producing ? ' + ' + M.qty(feas.producing) + ' في الإنتاج' : '') +
+        ' من ' + M.qty(o.qty) + '</span></div>' +
+        '<div class="line"><span class="muted">الإجمالي</span><b dir="ltr">' + M.f0(o.qty * o.price) + '</b></div>' +
+        '<div class="line"><span class="muted">هامش الوحدة</span><span class="' + (margin < 0.08 ? 'bad' : 'good') + '" dir="ltr">' +
+        Math.round(margin * 100) + '%</span></div>' +
+        '<div class="btnrow">' + this.btn('اقبل','whAccept','sm primary','data-x1="' + o.id + '"') +
+        this.btn('ارفض','whDecline','sm','data-x1="' + o.id + '"') + '</div></div>';
+    });
+    contracts.forEach(c => {
+      const b = BUYER[c.buyer];
+      const st = Wholesale.stockFor(G, c);
+      const have = st ? st.q : 0;
+      const left = c.dueDay - G.day;
+      const got = c.collected || 0;
+      const pct = c.qty ? got / c.qty : 0;
+      body += '<div class="prodline"><div class="line"><b>' + b.n + '</b><span class="' + (left <= 1 && !c.shipping ? 'bad' : 'muted') + '">' +
+        (c.shipping ? 'في الطريق' : 'تسليم قبل يوم ' + c.dueDay + (left >= 0 ? ' (فاضل ' + left + ' يوم)' : '')) + '</span></div>' +
+        '<div class="line"><span>' + M.qty(c.qty) + ' ' + unitOf(c.sku) + ' ' + nameOf(c.sku) + '</span>' +
+        '<span dir="ltr">' + M.f0(c.qty * c.price) + '</span></div>' +
+        (c.shipping ? '' :
+          '<div class="line"><span class="muted">المجموع للطلب</span><span dir="ltr" class="' + (pct >= 1 ? 'good' : '') + '">' +
+          M.qty(got) + ' / ' + M.qty(c.qty) + '</span></div>' + this.bar(pct, pct >= 1 ? '' : 'bad') +
+          '<div class="muted small">' + (pct >= 1 ? 'الكمية كاملة — ابعته قبل الميعاد' : 'ناقص ' + M.qty(c.qty - got) + ' — اجمعها من المخزن أو أنتجها') + '</div>' +
+          '<div class="btnrow">' +
+          (pct < 1 ? this.btn('اجمع من المخزن','whCollect','sm','data-x1="' + c.id + '"') : '') +
+          this.btn('ابعت الشحنة','whShipSheet','sm ' + (pct >= 1 ? 'primary' : 'dis'),'data-x1="' + c.id + '"') + '</div>') +
+        '</div>';
+    });
+    return this.card('سوق الجملة' + (offers.length ? ' · ' + offers.length + ' عرض' : ''), body);
+  },
+
+  whShipSheet(G, s){
+    const w = G.wh;
+    const c = w.contracts.find(x => x.id === s.cid);
+    if (!c) return '<h3>الطلب مش موجود</h3>';
+    const b = BUYER[c.buyer];
+    const whs = G.whs.filter(x => Inv.total(x) > 0);
+    if (!s.wh && whs.length) s.wh = whs[0].id;
+    const idle = G.trucks.filter(t => !t.trip);
+    if (!s.truck && idle.length) s.truck = idle[0].id;
+    const tr = G.trucks.find(t => t.id === s.truck);
+    const spec = tr ? TRUCK[tr.type] : null;
+    const hours = spec ? Math.max(1, Math.ceil(b.dist / spec.speed) + 1) : 0;
+    const fuel = spec ? Math.round(b.dist * spec.fuel) : 0;
+    return '<h3>' + b.n + '</h3>' +
+      '<div class="line"><span>المطلوب</span><span>' + M.qty(c.qty) + ' ' + unitOf(c.sku) + ' ' + nameOf(c.sku) + '</span></div>' +
+      '<div class="line"><span>السعر</span><span dir="ltr">' + M.f0(c.qty * c.price) + ' ج.م</span></div>' +
+      '<div class="line"><span>مجمّع للطلب</span><span dir="ltr" class="good">' + M.qty(c.collected || 0) + ' / ' + M.qty(c.qty) + '</span></div>' +
+      '<div class="chips">' + (idle.length ? idle.map(t => '<button class="chip ' + (s.truck === t.id ? 'on' : '') +
+        '" data-a="whShipTruck" data-x1="' + t.id + '">' + t.n + '</button>').join('')
+        : '<span class="muted small">كل الشاحنات مشغولة</span>') + '</div>' +
+      (spec ? '<div class="line"><span>المسافة / الوقت</span><span>' + b.dist + ' كم · ' + hours + ' ساعة</span></div>' +
+        '<div class="line"><span>وقود</span><span dir="ltr">' + M.f0(fuel) + '</span></div>' : '') +
+      '<div class="btnrow sticky">' + this.btn('ابعت الشحنة','whGo','primary') + '</div>';
   },
 
   farmTab(G){
@@ -1863,7 +2205,8 @@ const REASON = {
   undercutAll: 'قطع أسعار المنافس', buyTruck: 'شاحنة', buyAnimals: 'حيوانات', plant: 'زراعة', plantCrop: 'زراعة',
   buyFarm: 'أرض زراعية', buyWh: 'مخزن جديد', newStore: 'فرع جديد', upgrade: 'تطوير فرع', loan: 'قرض جديد',
   maintain: 'صيانة', irrigate: 'شبكة ري', buyRM: 'شراء خام', fillStore: 'أمر شراء', tGo: 'نقل بضاعة',
-  prodGo: 'تشغيل إنتاج', harvest: 'حصاد', harvestAll: 'حصاد', autoToggle: 'التوريد التلقائي'
+  prodGo: 'تشغيل إنتاج', harvest: 'حصاد', harvestAll: 'حصاد', autoToggle: 'التوريد التلقائي',
+  whAccept: 'قبول طلب جملة', whGo: 'شحنة جملة'
 };
 const RATE_ACTIONS = Object.keys(REASON);
 
@@ -2018,6 +2361,19 @@ const H = {
     render(true);
     toast('لعبة جديدة — يوم 1');
   },
+  whAccept(G, a){ const r = Wholesale.accept(G, a.x1); toast(r.ok ? 'قبلت الطلب — جهّز الشحنة قبل الميعاد' : r.err, !r.ok); render(true); },
+  whDecline(G, a){ const r = Wholesale.decline(G, a.x1); toast(r.ok ? 'رفضت العرض' : r.err, !r.ok); render(true); },
+  whCollect(G, a){ const r = Wholesale.collect(G, a.x1); toast(r.ok ? 'جمعت ' + M.qty(r.moved) + ' وحدة للطلب' : r.err, !r.ok); render(true); },
+  whShipSheet(G, a){ G.sheet = {t:'whShip', cid:a.x1}; render(true); },
+  whShipWh(G, a){ G.sheet.wh = a.x1; render(true); },
+  whShipTruck(G, a){ G.sheet.truck = a.x1; render(true); },
+  whGo(G){
+    const s = G.sheet;
+    const r = Wholesale.ship(G, s.cid, s.wh, s.truck);
+    toast(r.ok ? 'الشحنة في الطريق — ' + r.hours + ' ساعة' : r.err, !r.ok);
+    if (r.ok) G.sheet = null;
+    render(true);
+  },
   expSheet(G, a){ G.sheet = {t:'exp', acc:a.x1}; render(true); },
   codeOut(G){
     let code = '';
@@ -2095,6 +2451,16 @@ function demoGame(){
   Sim.tick(D, 24*2);
   must(Act.transfer(D, mill.id, D.stores[0].id, [{sku:'flour', q: Math.min(600, Inv.get(mill,'flour'))}], D.trucks[0].id), 'flour to store');
   Sim.tick(D, 24*3);
+  Inv.add(D.whs[0], 'rice', 900, 2600);
+  Inv.add(D.whs[0], 'sugar', 600, 2300);
+  D.wh.rep = 62;
+  D.wh.offers = [
+    {id:'ofd1', buyer:'b_trader', sku:'rice', qty:400, price:3250, madeDay:D.day, dueDay:D.day+3, repeat:0},
+    {id:'ofd2', buyer:'b_factory', sku:'r_wheat', qty:300, price:1050, madeDay:D.day, dueDay:D.day+2, repeat:1}
+  ];
+  D.wh.contracts = [{id:'ofd3', buyer:'b_market', sku:'sugar', qty:250, price:2900, dueDay:D.day+2,
+    done:null, repeat:0, collected:0, cost:0}];
+  Wholesale.collect(D, 'ofd3');
   D.intro = false;
   return D;
 }
