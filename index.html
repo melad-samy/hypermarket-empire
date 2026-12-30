@@ -50,9 +50,8 @@ body{direction:rtl;font-size:14px}
 .btn.dis{opacity:.45}
 .btnrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .btnrow .btn{flex:1 1 auto}
-.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
-.chips::-webkit-scrollbar{display:none}
-.chip{white-space:nowrap;background:#16212d;border:1px solid #22303f;color:#9fb3c8;border-radius:20px;padding:6px 11px;font-size:11.5px;font-family:inherit}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 6px}
+.chip{white-space:nowrap;background:#16212d;border:1px solid #22303f;color:#9fb3c8;border-radius:20px;padding:6px 11px;font-size:11.5px;font-family:inherit;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .chip.on{background:#1f6f4a;border-color:#39d98a;color:#eafff5}
 .plist{max-height:none}
 .prow{width:100%;display:flex;justify-content:space-between;align-items:center;background:#0f1720;border:1px solid #1b2733;border-radius:10px;padding:8px 10px;margin-bottom:5px;color:#e8eef7;font-family:inherit;text-align:right}
@@ -81,14 +80,21 @@ body{direction:rtl;font-size:14px}
 .buyrow:last-child{border:none}
 .buyrow em{display:block;font-style:normal;margin-top:2px}
 .buyrow .btns{display:flex;gap:5px}
-#nav{position:fixed;bottom:0;left:0;right:0;max-width:440px;margin:0 auto;display:flex;background:#0d141c;border-top:1px solid #1e2a38;padding:5px 4px 7px;scrollbar-width:none;z-index:30}
+#nav{position:fixed;bottom:0;left:0;right:0;max-width:440px;margin:0 auto;display:flex;padding-bottom:calc(7px + env(safe-area-inset-bottom));background:#0d141c;border-top:1px solid #1e2a38;padding:5px 4px 7px;scrollbar-width:none;z-index:30}
 #nav::-webkit-scrollbar{display:none}
 #nav button{flex:1 1 0;min-width:0;background:none;border:none;color:#6b7f96;font-family:inherit;font-size:9px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px 1px}
 #nav button span{display:flex;width:19px;height:19px}
 #nav button svg{width:19px;height:19px}
 #nav button.on{color:#39d98a}
-.overlay{position:fixed;inset:0;background:rgba(4,8,12,.72);z-index:40;display:flex;align-items:flex-end;justify-content:center}
-.panel{background:#0f1720;border-radius:16px 16px 0 0;width:100%;max-width:440px;max-height:88vh;overflow-y:auto;padding:14px 14px 22px;position:relative}
+.overlay{position:fixed;inset:0;height:100%;background:rgba(4,8,12,.72);z-index:60;display:flex;align-items:flex-end;justify-content:center}
+.panel{background:#0f1720;border-radius:16px 16px 0 0;width:100%;max-width:440px;
+  max-height:86vh;max-height:86dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:14px 14px calc(16px + env(safe-area-inset-bottom));position:relative}
+body.sheet-open #nav{display:none}
+.panel .sticky{position:sticky;bottom:calc(-1 * (16px + env(safe-area-inset-bottom)));
+  background:linear-gradient(180deg,rgba(15,23,32,.0),#0f1720 38%);padding-top:12px;padding-bottom:calc(6px + env(safe-area-inset-bottom));
+  margin-top:2px;z-index:2}
+.panel .sticky .btn{width:100%}
 .panel h3{margin:0 0 10px;font-size:15px;color:#fff}
 .panel .x{position:absolute;top:10px;left:10px;background:#1b2836;border:none;color:#9fb3c8;border-radius:50%;width:28px;height:28px;font-size:13px}
 .cnt{font-size:12px;color:#dbe8f5;padding:6px 4px}
@@ -132,7 +138,7 @@ body{direction:rtl;font-size:14px}
 <body>
 <div id="app"></div>
 <div id="toast"></div>
-<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 23:26", at:"2026-12-30T21:26:27.717Z"};
+<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 23:32", at:"2026-12-30T21:32:37.592Z"};
 
 /* ==== 00-money.js ==== */
 /* money: everything is integer piasters (1 EGP = 100 piasters) */
@@ -1344,6 +1350,7 @@ const UI = {
       default: body = this.homeTab(G);
     }
     root.innerHTML = this.header(G) + '<main id="main">' + body + '</main>' + this.nav(G) + this.sheet(G);
+    if (document.body) document.body.classList.toggle('sheet-open', !!G.sheet);
     if (G.sheet) { const s = document.getElementById('sheet'); if (s) s.scrollTop = 0; }
   },
 
@@ -1764,7 +1771,7 @@ Object.assign(UI, {
         '<button class="prow ' + (items[it.sku]?'sel':'') + '" data-a="tItem" data-x1="' + it.sku + '"><div class="pn">' + nameOf(it.sku) +
         '<em>' + M.qty(it.q) + ' ' + unitOf(it.sku) + '</em></div><div class="pm">' + (items[it.sku] ? M.qty(items[it.sku]) : '+') + '</div></button>').join('')
         : '<div class="muted">مفيش بضاعة هنا</div>') + '</div>' +
-      this.btn(total ? 'ابعت (' + total + ' وحدة)' : 'اختار أصناف','tGo','primary');
+      '<div class="btnrow sticky">' + this.btn(total ? 'ابعت (' + total + ' وحدة)' : 'اختار أصناف','tGo','primary') + '</div>';
   },
 
   plantSheet(G, s){
@@ -1810,7 +1817,7 @@ Object.assign(UI, {
     return '<h3>تبدأ من أول وجديد؟</h3>' +
       '<div class="muted small">ده هيمسح كل تقدمك نهائي: الشركة، الفروع، المخازن، المصانع، المزرعة، الفلوس والقروض. مفيش رجوع بعد كده.</div>' +
       '<div class="line"><span>هتخسر</span><span>يوم ' + G.day + ' · ' + M.f0(G.acc.cash) + ' ج.م</span></div>' +
-      '<div class="btnrow">' + this.btn('أيوه، ابدأ من جديد','newGameDo','danger') + '</div>' +
+      '<div class="btnrow sticky">' + this.btn('أيوه، ابدأ من جديد','newGameDo','danger') + '</div>' +
       '<div class="btnrow">' + this.btn('إلغاء','closeSheet','sm') + '</div>';
   },
 
@@ -1818,7 +1825,7 @@ Object.assign(UI, {
     if (s.mode === 'in'){
       return '<h3>استرجاع حفظ</h3><div class="muted small">الصق الكود هنا:</div>' +
         '<textarea id="codeIn" class="codebox" rows="5"></textarea>' +
-        this.btn('استرجع','codeLoad','primary');
+        '<div class="btnrow sticky">' + this.btn('استرجع','codeLoad','primary') + '</div>';
     }
     return '<h3>كود الحفظ</h3><div class="muted small">ده كل تقدمك. احتفظ بيه — لو غيّرت اللينك أو الجهاز تقدر ترجّعه من تاب المالية.</div>' +
       '<textarea class="codebox" rows="6" readonly>' + this.esc(s.code || '') + '</textarea>';
