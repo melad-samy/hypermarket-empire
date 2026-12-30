@@ -107,7 +107,7 @@ body{direction:rtl;font-size:14px}
 <body>
 <div id="app"></div>
 <div id="toast"></div>
-<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 22:09", at:"2026-12-30T20:09:16.576Z"};
+<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 22:10", at:"2026-12-30T20:10:27.282Z"};
 
 /* ==== 00-money.js ==== */
 /* money: everything is integer piasters (1 EGP = 100 piasters) */
@@ -435,6 +435,33 @@ function newGame(){
   return G;
 }
 
+/* older saves kept feed, water, seeds, maintenance and spoilage inside "other".
+   Reclassify the journal so the statement shows his real history, not one lump. */
+function migrateExpenses(G){
+  if (!G.acc || G.acc.feed !== undefined) return false;
+  ['feed','water','seeds','maint','spoil','stockgain'].forEach(a => { if (G.acc[a] === undefined) G.acc[a] = 0; });
+  const map = m => {
+    if (/علف/.test(m)) return 'feed';
+    if (/^ري /.test(m) || /ري /.test(m)) return 'water';
+    if (/تقاوي/.test(m)) return 'seeds';
+    if (/صيانة/.test(m) || /شبكة ري/.test(m)) return 'maint';
+    if (/تلف/.test(m)) return 'spoil';
+    if (/إنتاج حيواني/.test(m) || /حصاد/.test(m)) return 'stockgain';
+    return 'other';
+  };
+  (G.journal || []).forEach(j => {
+    j.lines.forEach(l => {
+      if (l.a !== 'other') return;
+      const to = map(j.memo || '');
+      if (to === 'other') return;
+      G.acc[to] = (G.acc[to] || 0) + l.dr;
+      G.acc.other -= l.dr;
+      l.a = to;
+    });
+  });
+  return true;
+}
+
 const Save = {
   save(G){
     try {
@@ -451,6 +478,7 @@ const Save = {
       const G = JSON.parse(raw);
       if (!G || G.v !== SAVE_VERSION) return null;
       if (!G.acc) Ledger.init(G);
+      migrateExpenses(G);
       return G;
     } catch(e){ return null; }
   },
