@@ -102,12 +102,18 @@ body{direction:rtl;font-size:14px}
 
 .exrow{width:100%;background:none;border:none;font-family:inherit;font-size:12.5px;color:#e8eef7;text-align:right;cursor:pointer}
 .exrow span:first-child{color:#a9bccf}
+
+.issue{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;background:#1a1410;border:1px solid #3a2a18;color:#f0d9b5;border-radius:10px;padding:9px 10px;font-family:inherit;font-size:12px;text-align:right;margin-bottom:6px}
+.issue.bad{background:#2a1313;border-color:#5a2020;color:#ffb4b4}
+.issue b{color:#7b8ea3}
+
+.kpi.wide{grid-column:1 / -1}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div id="toast"></div>
-<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 22:10", at:"2026-12-30T20:10:27.282Z"};
+<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 22:11", at:"2026-12-30T20:11:25.739Z"};
 
 /* ==== 00-money.js ==== */
 /* money: everything is integer piasters (1 EGP = 100 piasters) */
@@ -689,7 +695,8 @@ const Sim = {
     G.stores.forEach(s => { rent += s.rent; wages += (s.staff || 0) * CFG.staffWage; });
     G.whs.forEach(w => { rent += w.rent; wages += (w.staff || 1) * CFG.staffWage; });
     G.factories.forEach(f => { rent += f.rent; wages += (f.workers || 0) * CFG.staffWage;
-      f.maint = clamp((f.maint == null ? 100 : f.maint) - 0.8, 0, 100); });
+      f.maint = clamp((f.maint == null ? 100 : f.maint) - 0.8, 0, 100);
+      f.idleDays = f.lines.some(l => l.order) ? 0 : (f.idleDays || 0) + 1; });
     G.farms.forEach(f => { wages += (f.workers || 0) * CFG.staffWage; });
     G.trucks.forEach(t => { if (t.trip) wages += TRUCK[t.type].wage; });
     if (rent > 0) Ledger.cashOut(G, rent, 'إيجارات اليوم', 'rent', 'rent');
@@ -923,6 +930,7 @@ const Act = {
     const speed = clamp(0.7 + 0.1 * (f.workers || 1) + 0.003 * (f.maint || 100), 0.5, 1.8);
     line.order = {rid, batches, hours: Math.max(1, Math.round(rec.hours / speed)), progress: 0, rawCost, energy,
       startedDay: G.day, startedHour: G.hour};
+    f.idleDays = 0;
     G.log.push({d:G.day, h:G.hour, t:'بدأ إنتاج ' + rec.n + ' ×' + batches + ' في ' + f.n + ' (' + line.order.hours + ' ساعة)'});
     return {ok:true};
   },
@@ -1220,9 +1228,9 @@ const UI = {
     h += '<div class="kpigrid">' +
       this.kpi('صافي الربح اليوم', M.f0(dayProfit), 'أمس', dayProfit >= 0 ? 'good' : 'bad') +
       this.kpi('إيراد اليوم', M.f0(G.stats.rev), M.qty(G.stats.units) + ' وحدة') +
-      this.kpi('الأصول', M.short(Ledger.assets(G)), 'قروض ' + M.short(G.acc.loans)) +
+      this.kpi('الأصول', M.short(Ledger.assets(G)), 'قروض ' + M.short(Math.abs(G.acc.loans))) +
       this.kpi('حصة السوق', Math.round((1 - G.comp.share) * 100) + '%', G.comp.name + ' ' + Math.round(G.comp.share*100) + '%') +
-      this.kpi('تكلفة ثابتة/يوم', M.f0(Ledger.fixedDaily(G).total), 'بتتدفع مهما بعت') +
+      this.kpi('تكلفة ثابتة/يوم', M.f0(Ledger.fixedDaily(G).total), 'بتتدفع مهما بعت', 'wide') +
       '</div>';
 
     h += this.card('سلسلة الإنتاج', '<div class="chainrow">' +
@@ -1248,8 +1256,36 @@ const UI = {
     h += this.card('أهدافك', (next.length ? next.map(o => '<div class="obj">◻ ' + o[1] + '</div>').join('') : '<div class="obj done">كل الأهداف اتحققت 🎉</div>') +
       '<div class="muted small">مكتمل: ' + Object.keys(G.done).length + '/' + objs.length + '</div>');
 
+    const issues = this.issues(G);
+    if (issues.length) h = this.card('محتاج قرار', issues.join('')) + h;
     if (G.intro) h += this.introCard(G);
     return h;
+  },
+
+  issues(G){
+    const out = [];
+    const add = (txt, tab, cls) => out.push('<button class="issue ' + (cls||'') + '" data-a="tab" data-x1="' + tab + '"><span>' + txt + '</span><b>‹</b></button>');
+    if (G.acc.cash < 0) add('النقدية بالسالب (' + M.f0(G.acc.cash) + ') — خد قرض أو وقّف مصروف', 'fin', 'bad');
+    G.factories.forEach(f => {
+      if ((f.idleDays || 0) >= 2) add(f.n + ' واقف من ' + f.idleDays + ' يوم وبيستهلك ' + M.f0(f.rent + (f.workers||0)*CFG.staffWage) + '/يوم', 'factory', 'bad');
+    });
+    G.farms.forEach(f => {
+      const ready = f.plots.filter(p => p.ready).length;
+      if (ready) add('محصول جاهز للحصاد في ' + f.n + ' (' + ready + ' قطعة)', 'farm');
+    });
+    G.stores.forEach(st => {
+      const low = PRODUCTS.filter(p => Inv.get(st, p.id) === 0).length;
+      if (low > 6) add(st.n + ': ' + low + ' صنف ناقص على الرف', 'store');
+      const dying = PRODUCTS.filter(p => p.perish && st.inv[p.id] && (st.inv[p.id].age||0) > p.perish*0.6).length;
+      if (dying) add(st.n + ': ' + dying + ' صنف قرب يتلف — قلل الكمية', 'store');
+    });
+    const fx = Ledger.fixedDaily(G).total;
+    const gross = G.stats.rev ? (G.stats.gross || 0) : 0;
+    if (G.lastDay && G.lastDay.rev > 0 && fx * 24 > 0){
+      const daily = G.lastDay;
+      if (daily.profit < 0) add('أمس خسرت ' + M.f0(-daily.profit) + ' — التكلفة الثابتة ' + M.f0(fx) + '/يوم', 'fin', 'bad');
+    }
+    return out.slice(0, 4);
   },
 
   introCard(G){
