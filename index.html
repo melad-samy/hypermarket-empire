@@ -144,7 +144,7 @@ body.sheet-open #nav{display:none}
 <body>
 <div id="app"></div>
 <div id="toast"></div>
-<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 23:51", at:"2026-12-30T21:51:06.359Z"};
+<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 31 Dec 00:15", at:"2026-12-30T22:15:24.427Z"};
 
 /* ==== 00-money.js ==== */
 /* money: everything is integer piasters (1 EGP = 100 piasters) */
@@ -761,7 +761,10 @@ const Wholesale = {
     if (!c) return {ok:false, err:'الطلب مش موجود'};
     if (G.day > c.dueDay) return {ok:false, err:'فات الميعاد'};
     if ((c.collected || 0) < c.qty) return {ok:false, err:'لسه مجمعتش الكمية (' + M.qty(c.collected || 0) + '/' + M.qty(c.qty) + ')'};
-    const wh = Loc.get(G, whId);
+    /* the goods are already gathered into the contract, so any warehouse can be the loading bay;
+       an empty one is fine and a stale/undefined id must not throw */
+    const wh = G.whs.find(x => x.id === whId) || G.whs[0];
+    if (!wh) return {ok:false, err:'مفيش مخزن'};
     const tr = G.trucks.find(t => t.id === truckId);
     if (!tr) return {ok:false, err:'اختار شاحنة'};
     if (tr.trip) return {ok:false, err:'الشاحنة في رحلة'};
@@ -776,7 +779,7 @@ const Wholesale = {
     Ledger.post(G, 'بضاعة في الطريق ' + buyer.n, 'wip', [{a:'wip', dr: cost}, {a:'inv', dr: -cost}]);
     Ledger.cashOut(G, fuel, 'وقود توصيل ' + buyer.n, 'fuel', 'fuel');
     const hours = Math.max(1, Math.ceil(km / spec.speed) + 1);
-    G.trips.push({id:'tr' + (G.seq++), truckId: tr.id, from: whId, to: 'buyer:' + c.buyer,
+    G.trips.push({id:'tr' + (G.seq++), truckId: tr.id, from: wh.id, to: 'buyer:' + c.buyer,
       items: {}, costs: {}, hours, progress: 0, km, fuel, wh: {contractId: c.id}});
     tr.trip = true;
     c.shipping = true;
@@ -1971,8 +1974,10 @@ Object.assign(UI, {
     const c = w.contracts.find(x => x.id === s.cid);
     if (!c) return '<h3>الطلب مش موجود</h3>';
     const b = BUYER[c.buyer];
-    const whs = G.whs.filter(x => Inv.total(x) > 0);
-    if (!s.wh && whs.length) s.wh = whs[0].id;
+    /* origin is just the loading bay: collected goods already sit in the contract, so list every
+       warehouse, not only the ones that still hold stock */
+    const whs = G.whs.slice();
+    if (!s.wh || !whs.some(x => x.id === s.wh)) s.wh = whs.length ? whs[0].id : null;
     const idle = G.trucks.filter(t => !t.trip);
     if (!s.truck && idle.length) s.truck = idle[0].id;
     const tr = G.trucks.find(t => t.id === s.truck);
@@ -1983,12 +1988,16 @@ Object.assign(UI, {
       '<div class="line"><span>المطلوب</span><span>' + M.qty(c.qty) + ' ' + unitOf(c.sku) + ' ' + nameOf(c.sku) + '</span></div>' +
       '<div class="line"><span>السعر</span><span dir="ltr">' + M.f0(c.qty * c.price) + ' ج.م</span></div>' +
       '<div class="line"><span>مجمّع للطلب</span><span dir="ltr" class="good">' + M.qty(c.collected || 0) + ' / ' + M.qty(c.qty) + '</span></div>' +
-      '<div class="chips">' + (idle.length ? idle.map(t => '<button class="chip ' + (s.truck === t.id ? 'on' : '') +
+      (whs.length > 1 ? '<div class="muted small">بتطلع من</div><div class="chips">' + whs.map(x =>
+        '<button class="chip ' + (s.wh === x.id ? 'on' : '') + '" data-a="whShipWh" data-x1="' + x.id + '">' + this.esc(x.n) + '</button>').join('') + '</div>'
+        : (whs.length ? '<div class="line"><span class="muted">بتطلع من</span><span>' + this.esc(whs[0].n) + '</span></div>' : '')) +
+      '<div class="muted small">الشاحنة</div><div class="chips">' + (idle.length ? idle.map(t => '<button class="chip ' + (s.truck === t.id ? 'on' : '') +
         '" data-a="whShipTruck" data-x1="' + t.id + '">' + t.n + '</button>').join('')
         : '<span class="muted small">كل الشاحنات مشغولة</span>') + '</div>' +
       (spec ? '<div class="line"><span>المسافة / الوقت</span><span>' + b.dist + ' كم · ' + hours + ' ساعة</span></div>' +
         '<div class="line"><span>وقود</span><span dir="ltr">' + M.f0(fuel) + '</span></div>' : '') +
-      '<div class="btnrow sticky">' + this.btn('ابعت الشحنة','whGo','primary') + '</div>';
+      (!whs.length ? '<div class="muted small bad">مفيش مخزن — محتاج مخزن تطلع منه الشحنة</div>' : '') +
+      '<div class="btnrow sticky">' + this.btn(whs.length && tr ? 'ابعت الشحنة' : 'مش جاهز','whGo','primary') + '</div>';
   },
 
   farmTab(G){
