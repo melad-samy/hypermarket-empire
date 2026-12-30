@@ -136,12 +136,15 @@ body.sheet-open #nav{display:none}
 
 #nav button{position:relative}
 #nav .dot{position:absolute;top:2px;left:50%;margin-left:10px;width:7px;height:7px;border-radius:50%;background:#ff6b6b;display:block}
+
+.avail{font-size:11px;color:#8fa3ba;margin-top:2px}
+.avail b{color:#dbe8f5;font-weight:700}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div id="toast"></div>
-<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 23:36", at:"2026-12-30T21:36:30.564Z"};
+<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 23:45", at:"2026-12-30T21:45:07.949Z"};
 
 /* ==== 00-money.js ==== */
 /* money: everything is integer piasters (1 EGP = 100 piasters) */
@@ -546,10 +549,66 @@ const Wholesale = {
 
   priceFor(G, buyer, sku){
     const p = PROD[sku], rm = RMAP[sku];
+    /* reference: what the goods are worth to him — market for raw material, wholesale cost for finished goods */
     const base = p ? p.cost : (rm ? (G.market[sku] ? G.market[sku].p : rm.base) : 1000);
-    /* wholesale sits under shelf price: raw material near market, finished goods near cost + a little */
-    const factor = p ? (0.98 + (buyer.pay - 1) * 0.5) : (0.97 * buyer.pay);
-    return Math.max(50, Math.round(base * factor * (0.97 + RNG.range(G, 0, 0.06)) / 25) * 25);
+    /* each buyer type has its own spread over that reference: profitable but thin by default,
+       and the rival chain is deliberately the one that tries to buy under cost */
+    const spread = {
+      factory: [1.02, 1.10],
+      trader:  [1.04, 1.10],
+      rival:   [0.97, 1.02],
+      retail:  [1.08, 1.15],
+      hotel:   [1.12, 1.20]
+    }[buyer.kind] || [1.04, 1.10];
+    const mult = RNG.range(G, spread[0], spread[1]);
+    return Math.max(50, Math.round(base * mult / 25) * 25);
+  },
+
+  /* everything he trades in: on a shelf, in a warehouse, made, grown, or bought at least once */
+  range(G){
+    const set = {};
+    G.stores.forEach(st => Object.keys(st.inv).forEach(k => { if (st.inv[k].q > 0) set[k] = 1; }));
+    G.whs.forEach(w => Object.keys(w.inv).forEach(k => { if (w.inv[k].q > 0) set[k] = 1; }));
+    G.factories.forEach(f => {
+      Object.keys(f.inv).forEach(k => { if (f.inv[k].q > 0) set[k] = 1; });
+      FACTORY[f.type].recipes.forEach(r => { set[RECIPE[r].out] = 1; });
+    });
+    G.farms.forEach(f => {
+      f.plots.forEach(p => { if (p.crop) set[CROP[p.crop].rm] = 1; });
+      Object.keys(f.animals || {}).forEach(a => { if (f.animals[a] > 0) set[ANIMAL[a].out] = 1; });
+    });
+    Object.keys(G.everBought || {}).forEach(k => { set[k] = 1; });
+    return set;
+  },
+
+  /* what he would have to do to start carrying a product he has never traded */
+  howTo(G, sku){
+    const p = PROD[sku], rm = RMAP[sku];
+    if (rm){
+      const crop = CROPS.find(c => c.rm === sku);
+      if (crop) return 'محتاج تزرع ' + crop.n + ' أو تشتريه من سوق الخام';
+      return 'محتاج تشتريه من سوق الخام';
+    }
+    if (p && p.made){
+      const fac = FACTORIES.find(f => f.recipes.some(r => RECIPE[r].out === sku));
+      return fac ? 'محتاج ' + fac.n + ' أو تشتريه من المورد' : 'محتاج تشتريه من المورد';
+    }
+    return 'محتاج تشتريه من المورد';
+  },
+
+  /* what he can actually put his hands on right now */
+  stockable(G, sku){
+    let have = 0;
+    G.whs.forEach(w => { have += Inv.get(w, sku); });
+    if (have > 0) return have;
+    let made = 0;
+    G.factories.forEach(f => f.lines.forEach(l => { if (!l.order) return; const r = RECIPE[l.order.rid];
+      if (r.out === sku) made += r.qty * l.order.batches; }));
+    if (made > 0) return made;
+    const p = PROD[sku];
+    if (p && p.farm){ let crops = 0; G.farms.forEach(f => f.plots.forEach(pl => { if (pl.crop && CROP[pl.crop].rm === sku) crops += CROP[pl.crop].yield; })); if (crops) return crops; }
+    if (p && p.made){ let canMake = 0; G.factories.forEach(f => { if (FACTORY[f.type].recipes.some(r => RECIPE[r].out === sku)) canMake = 1; }); if (canMake) return 1; }
+    return 0;
   },
 
   /* one new offer from a random buyer that has something to buy */
@@ -559,14 +618,23 @@ const Wholesale = {
     const pool = BUYERS.filter(b => !(w.blocked[b.id] > G.day));
     if (!pool.length) return null;
     const buyer = RNG.pick(G, pool);
-    const sku = RNG.pick(G, buyer.wants);
+    /* bias towards goods he has, keeps a minority of stretch offers to aim at */
+    const range = this.range(G);
+    const stocked = buyer.wants.filter(sk => this.stockable(G, sk) > 0 || range[sk]);
+    const stretchPool = buyer.wants.filter(sk => stocked.indexOf(sk) < 0);
+    let sku, stretch = 0;
+    if (stocked.length && (RNG.chance(G, 0.75) || !stretchPool.length)) sku = RNG.pick(G, stocked);
+    else { sku = RNG.pick(G, stretchPool.length ? stretchPool : buyer.wants); stretch = 1; }
     const base = PROD[sku] ? PROD[sku].d * 3 : 400;
     const scale = 0.6 + rep / 100 * 1.6;
-    const qty = Math.max(40, Math.round(base * scale * RNG.range(G, 0.7, 1.3) / 10) * 10);
+    let qty = Math.max(40, Math.round(base * scale * RNG.range(G, 0.7, 1.3) / 10) * 10);
+    if (stretch) qty = Math.round(qty * 0.6 / 10) * 10;
     const price = this.priceFor(G, buyer, sku);
     const days = Math.round(RNG.range(G, 2, 5) + rep / 40);
-    return {id: 'of' + (w.seq++), buyer: buyer.id, sku, qty, price,
+    const out = {id: 'of' + (w.seq++), buyer: buyer.id, sku, qty, price, stretch,
       madeDay: G.day, dueDay: G.day + days, repeat: buyer.repeat ? 1 : 0};
+    if (stretch) out.how = this.howTo(G, sku);
+    return out;
   },
 
   day(G){
@@ -752,7 +820,10 @@ const Wholesale = {
   bestCost(G, sku){
     let best = 0;
     G.whs.forEach(w => { const c = Inv.cost(w, sku); if (c > 0 && (!best || c < best)) best = c; });
-    return best || (PROD[sku] ? PROD[sku].cost : (RMAP[sku] ? RMAP[sku].base : 0));
+    if (best) return best;
+    if (PROD[sku]) return PROD[sku].cost;
+    if (RMAP[sku]) return (G.market[sku] ? G.market[sku].p : RMAP[sku].base);
+    return 0;
   },
 
   expiring(G){
@@ -1142,6 +1213,8 @@ const Act = {
     const late = RNG.chance(G, 1 - sup.rel) ? RNG.int(G, 6, 24) : 0;
     const arriveH = absH(G) + sup.lead + late;
     Ledger.post(G, 'شراء من ' + sup.n, 'buy', [{a:'inv', dr: total}, {a:'cash', dr: -total}]);
+    G.everBought = G.everBought || {};
+    out.forEach(l => { G.everBought[l.sku] = 1; });
     out.forEach(l => {
       // pre-add value to a pending pool so inventory value matches until arrival
     });
@@ -1526,6 +1599,18 @@ const Metrics = {
       missing: r.missing, crops: fa.crops, animals: fa.animals};
   },
 
+  /* cash minus what is already spoken for: the rest of today's fixed cost and tomorrow's loan payment */
+  available(G){
+    const fx = this.fixed(G);
+    const fixedLeft = Math.round(fx.total * ((24 - (G.hour || 0)) / 24));
+    let loanNext = 0;
+    G.loans.forEach(l => { loanNext += Math.round(l.principal * CFG.loanRate) + Math.min(l.principal, l.installment); });
+    let reserved = 0;
+    if (G.wh) G.wh.contracts.forEach(c => { if (!c.done && !c.shipping) reserved += (c.cost || 0); });
+    return {cash: G.acc.cash, fixedLeft, loanNext, reserved,
+      available: Math.round(G.acc.cash - fixedLeft - loanNext)};
+  },
+
   /* realised profit so far today (ticks while the clock runs) */
   today(G){
     const s = G.dayStart || {rev:0, exp:0, day:G.day};
@@ -1575,6 +1660,7 @@ const UI = {
       '<div class="row"><div class="brand">هايبر ماركت <b>إمباير</b></div>' +
       '<div class="clock">يوم ' + G.day + ' · ' + String(G.hour).padStart(2,'0') + ':00</div></div>' +
       '<div class="row cashrow"><div class="cash" id="hCash" dir="ltr">' + this.money(G.acc.cash) + '</div><div class="spd">' + btns + '</div></div>' +
+      '<div class="avail" dir="rtl">متاح للصرف بعد الالتزامات <b dir="ltr">' + this.money(Metrics.available(G).available) + '</b></div>' +
       '<div class="stamp" id="stamp">' + (window.BUILD ? BUILD.label : '') + '</div>' +
       '</header>';
   },
@@ -1767,7 +1853,9 @@ const UI = {
       this.btn('تطوير الفرع','upgrade','sm') +
       this.btn('+ موظف','hire','sm') + this.btn('− موظف','fire','sm') + '</div>' +
       '<div class="btnrow">' + this.btn((st.auto && st.auto.on ? '✓ ' : '') + 'التوريد التلقائي', 'autoToggle','sm' + (st.auto && st.auto.on ? ' primary' : '')) +
-      this.btn('تغطية ' + ((st.auto && st.auto.cover) || 2.5) + ' يوم','autoCover','sm') + '</div>' +
+      this.btn('−','autoCoverDown','sm') +
+      '<span class="cnt">تغطية ' + ((st.auto && st.auto.cover) || 2.5) + ' يوم</span>' +
+      this.btn('+','autoCoverUp','sm') + '</div>' +
       '<div class="muted small">إيراد اليوم ' + M.f0(st.revToday||0) + ' · بضاعة ضايعة اليوم ' + M.qty(st.lost||0) + ' وحدة</div>');
 
     h += this.card('التوريد من الموردين',
@@ -1810,7 +1898,8 @@ Object.assign(UI, {
         '<div class="line"><span>' + nameOf(it.sku) + '</span><span>' + M.qty(it.q) + ' ' + unitOf(it.sku) + '</span></div>').join('')
         : '<div class="muted">فاضي — استقبل شحنة من مورد أو من مصنع</div>') +
         '<div class="btnrow">' + this.btn('تحويل من هنا','transferSheet','sm','data-x1="' + w.id + '"') +
-        this.btn('شراء مواد خام','rmSheet','sm','data-x1="' + w.id + '"') + '</div>');
+        this.btn('شراء مواد خام','rmSheet','sm','data-x1="' + w.id + '"') +
+        this.btn('شراء بضاعة للتجارة','buySheet','sm','data-x1="' + w.id + '"') + '</div>');
     });
     h += this.card('شراء مخزن جديد', '<div class="muted small">سعة 15,000 وحدة · 60,000 ج.م · إيجار 700/يوم</div>' +
       this.btn('ابني مخزن (90,000)','buyWh','primary'));
@@ -1833,13 +1922,14 @@ Object.assign(UI, {
       const margin = o.price > 0 ? (o.price - cost) / o.price : 0;
       const left = o.dueDay - G.day;
       const feas = Wholesale.feasibility(G, o);
-      body += '<div class="prodline"><div class="line"><b>' + b.n + '</b><span class="muted">' +
-        (left <= 1 ? 'بينتهي بكرة' : 'خلال ' + left + ' يوم') + '</span></div>' +
+      body += '<div class="prodline"><div class="line"><b>' + b.n + (o.stretch ? ' <i class="tag bad">عرض بعيد</i>' : '') +
+        '</b><span class="muted">' + (left <= 1 ? 'بينتهي بكرة' : 'خلال ' + left + ' يوم') + '</span></div>' +
         '<div class="line"><span>' + M.qty(o.qty) + ' ' + unitOf(o.sku) + ' ' + nameOf(o.sku) + '</span>' +
         '<span dir="ltr">' + M.f0(o.price) + ' ×</span></div>' +
         '<div class="line"><span class="muted">تقدر توفره؟</span><span class="' + (feas.canFill ? 'good' : 'bad') + '">' +
         M.qty(feas.stock) + ' في المخازن' + (feas.producing ? ' + ' + M.qty(feas.producing) + ' في الإنتاج' : '') +
         ' من ' + M.qty(o.qty) + '</span></div>' +
+        (o.stretch ? '<div class="muted small">' + (o.how || 'صنف جديد عليك') + '</div>' : '') +
         '<div class="line"><span class="muted">الإجمالي</span><b dir="ltr">' + M.f0(o.qty * o.price) + '</b></div>' +
         '<div class="line"><span class="muted">هامش الوحدة</span><span class="' + (margin < 0.08 ? 'bad' : 'good') + '" dir="ltr">' +
         Math.round(margin * 100) + '%</span></div>' +
@@ -2038,6 +2128,12 @@ Object.assign(UI, {
       return '<button class="line exrow" data-a="expSheet" data-x1="' + a + '"><span>' + ACC_NAME[a] + '</span>' +
         '<span dir="ltr" class="' + (v < 0 ? 'good' : '') + '">' + txt + '</span></button>';
     }).join('');
+    const av = Metrics.available(G);
+    h += this.card('النقدية والالتزامات', '<div class="line"><span>النقدية</span><b dir="ltr">' + M.f0(av.cash) + '</b></div>' +
+      '<div class="line"><span class="muted">باقي مصروفات النهاردة</span><span dir="ltr">−' + M.f0(av.fixedLeft) + '</span></div>' +
+      '<div class="line"><span class="muted">قسط وفايدة القرض بكرة</span><span dir="ltr">−' + M.f0(av.loanNext) + '</span></div>' +
+      '<div class="line total"><span>متاح للصرف</span><b dir="ltr" class="' + (av.available < 0 ? 'bad' : 'good') + '">' + M.f0(av.available) + '</b></div>' +
+      (av.reserved ? '<div class="muted small">وفيه بضاعة محجوزة لطلبات جملة بقيمة ' + M.f0(av.reserved) + ' ج.م (مش نقدية).</div>' : ''));
     h += this.card('قائمة الدخل (من بداية اللعبة)', '<div class="line"><span>الإيرادات</span><b>' + M.f0(Ledger.revenue(G)) + '</b></div>' +
       expRows + '<div class="line total"><span>صافي الربح</span><b class="' + (pnl.net < 0 ? 'bad' : 'good') + '">' + M.f0(pnl.net) + '</b></div>' +
       '<div class="muted small">اضغط على أي بند تشوف كل حركة فيه بالتاريخ.</div>');
@@ -2270,10 +2366,18 @@ const H = {
     toast(st.auto.on ? 'التوريد التلقائي شغال — كل يوم 6 الصبح' : 'التوريد التلقائي وقف');
     render(true);
   },
-  autoCover(G){
+  autoCoverUp(G){
     const st = G.stores.find(x => x.id === UI.storeSel);
     st.auto = st.auto || {on:false, cover:2.5};
-    st.auto.cover = st.auto.cover >= 4 ? 1.5 : st.auto.cover + 1;
+    st.auto.cover = Math.min(5, Math.round((st.auto.cover + 0.5) * 10) / 10);
+    toast('التغطية بقت ' + st.auto.cover + ' يوم — بتطبق من بكرة 6 الصبح');
+    render(true);
+  },
+  autoCoverDown(G){
+    const st = G.stores.find(x => x.id === UI.storeSel);
+    st.auto = st.auto || {on:false, cover:2.5};
+    st.auto.cover = Math.max(1, Math.round((st.auto.cover - 0.5) * 10) / 10);
+    toast('التغطية بقت ' + st.auto.cover + ' يوم — بتطبق من بكرة 6 الصبح');
     render(true);
   },
   costPlus(G){ Act.costPlus(G, UI.storeSel, 1.35); toast('الأسعار اتظبطت على التكلفة +35%'); render(true); },
@@ -2318,6 +2422,19 @@ const H = {
     render(true);
   },
   rmSheet(G, a){ G.sheet = {t:'rm', to:a.x1}; render(true); },
+  buySheet(G, a){ G.sheet = {t:'buy', to:a.x1, cat:'dry'}; render(true); },
+  buyCat(G, a){ G.sheet.cat = a.x1; render(true); },
+  buyProd(G, a){
+    const s = G.sheet, to = Loc.get(G, s.to), p = PROD[a.x1], q = +a.x2;
+    const cost = p.cost * q;
+    if (G.acc.cash < cost) return toast('النقدية مش كافية', true);
+    if (Inv.free(to) < q) return toast('مساحة المخزن مش كافية', true);
+    Ledger.post(G, 'شراء ' + p.n, 'buy', [{a:'inv', dr: cost}, {a:'cash', dr: -cost}]);
+    Inv.add(to, p.id, q, p.cost);
+    G.everBought = G.everBought || {}; G.everBought[p.id] = 1;
+    toast('اشتريت ' + q + ' ' + p.unit + ' ' + p.n);
+    render(true);
+  },
   buyRM(G, a){
     const sku = a.x1, q = +a.x2, to = Loc.get(G, G.sheet.to);
     const m = G.market[sku]; const cost = m.p * q;
@@ -2455,8 +2572,8 @@ function demoGame(){
   Inv.add(D.whs[0], 'sugar', 600, 2300);
   D.wh.rep = 62;
   D.wh.offers = [
-    {id:'ofd1', buyer:'b_trader', sku:'rice', qty:400, price:3250, madeDay:D.day, dueDay:D.day+3, repeat:0},
-    {id:'ofd2', buyer:'b_factory', sku:'r_wheat', qty:300, price:1050, madeDay:D.day, dueDay:D.day+2, repeat:1}
+    {id:'ofd1', buyer:'b_trader', sku:'rice', qty:400, price:2900, madeDay:D.day, dueDay:D.day+3, repeat:0},
+    {id:'ofd2', buyer:'b_factory', sku:'r_wheat', qty:300, price:1150, madeDay:D.day, dueDay:D.day+2, repeat:1, stretch:1}
   ];
   D.wh.contracts = [{id:'ofd3', buyer:'b_market', sku:'sugar', qty:250, price:2900, dueDay:D.day+2,
     done:null, repeat:0, collected:0, cost:0}];
