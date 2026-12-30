@@ -97,12 +97,14 @@ body{direction:rtl;font-size:14px}
 #toast.bad{background:#7a2222}
 
 .warn{background:#3a1414;border:1px solid #7a2222;color:#ffb4b4;border-radius:12px;padding:9px 11px;font-size:12px;margin-bottom:10px}
+
+.codebox{width:100%;background:#0b1016;color:#9fb3c8;border:1px solid #24313f;border-radius:10px;padding:8px;font-size:10px;direction:ltr;font-family:monospace;margin:8px 0}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div id="toast"></div>
-<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 20:36", at:"2026-12-30T18:36:22.685Z"};
+<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 21:45", at:"2026-12-30T19:45:16.467Z"};
 
 /* ==== 00-money.js ==== */
 /* money: everything is integer piasters (1 EGP = 100 piasters) */
@@ -1409,6 +1411,8 @@ Object.assign(UI, {
       '<div class="line"><span>قروض</span><span>' + M.f0(G.acc.loans) + '</span></div>' +
       '<div class="line"><span>حقوق الملكية</span><span>' + M.f0(Ledger.equity(G)) + '</span></div>' +
       '<div class="line ' + (Ledger.balanceCheck(G)===0?'good':'bad') + '"><span>توازن الدفاتر</span><span>' + (Ledger.balanceCheck(G)===0?'متوازن':'فرق ' + M.f0(Ledger.balanceCheck(G))) + '</span></div>');
+    h += this.card('نسخة احتياطية', '<div class="muted small">تقدّمك محفوظ في المتصفح. خد كود الحفظ لو هتفتح اللعبة من لينك أو جهاز تاني.</div>' +
+      '<div class="btnrow">' + this.btn('كود الحفظ','codeOut','sm') + this.btn('استرجاع','codeIn','sm') + '</div>');
     h += this.card('قروض', (G.loans.length ? G.loans.map(l => '<div class="line"><span>أصل ' + M.f0(l.principal) + '</span><span>قسط ' + M.f0(l.installment) + '/يوم</span></div>').join('') : '<div class="muted">مفيش قروض</div>') +
       '<div class="btnrow">' + [10000000,25000000,50000000].map(a => this.btn('قرض ' + M.f0(a),'loan','sm','data-x1="' + a + '"')).join('') + '</div>' +
       '<div class="muted small">فايدة ' + (CFG.loanRate*100).toFixed(2) + '% يومي على المتبقي، وسداد على 120 يوم.</div>');
@@ -1424,6 +1428,7 @@ Object.assign(UI, {
     else if (s.t === 'plant') inner = this.plantSheet(G, s);
     else if (s.t === 'start') inner = this.startSheet(G, s);
     else if (s.t === 'rm') inner = this.rmSheet(G, s);
+    else if (s.t === 'code') inner = this.codeSheet(G, s);
     return '<div id="sheet" class="overlay"><div class="panel"><button class="x" data-a="closeSheet">✕</button>' + inner + '</div></div>';
   },
 
@@ -1498,6 +1503,16 @@ Object.assign(UI, {
           '<span class="cnt">' + b + ' دفعة</span>' + this.btn('+','prodBatches','sm','data-x1="1"') +
           this.btn(okAll ? 'ابدأ' : 'ناقص خام','prodGo','sm ' + (okAll?'primary':'dis'),'data-x1="' + rid + '"') + '</div></div>';
       }).join('');
+  },
+
+  codeSheet(G, s){
+    if (s.mode === 'in'){
+      return '<h3>استرجاع حفظ</h3><div class="muted small">الصق الكود هنا:</div>' +
+        '<textarea id="codeIn" class="codebox" rows="5"></textarea>' +
+        this.btn('استرجع','codeLoad','primary');
+    }
+    return '<h3>كود الحفظ</h3><div class="muted small">ده كل تقدمك. احتفظ بيه — لو غيّرت اللينك أو الجهاز تقدر ترجّعه من تاب المالية.</div>' +
+      '<textarea class="codebox" rows="6" readonly>' + this.esc(s.code || '') + '</textarea>';
   },
 
   rmSheet(G, s){
@@ -1650,7 +1665,30 @@ const H = {
   maintain(G, a){ const r = Act.maintain(G, a.x1); toast(r.ok ? 'صيانة تمت' : r.err, !r.ok); render(true); },
   buyTruck(G, a){ const r = Act.buyTruck(G, a.x1); toast(r.ok ? 'الشاحنة وصلت' : r.err, !r.ok); render(true); },
   loan(G, a){ const r = Act.loan(G, +a.x1, 120); toast(r.ok ? 'القرض نزل الحساب' : r.err, !r.ok); render(true); },
-  save(G){ Save.save(G); toast('اتحفظ'); }
+  save(G){ Save.save(G); toast('اتحفظ'); },
+  codeOut(G){
+    let code = '';
+    try { code = btoa(unescape(encodeURIComponent(JSON.stringify(G)))); } catch(e){ code = 'ERR ' + e.message; }
+    G.sheet = {t:'code', mode:'out', code};
+    render(true);
+  },
+  codeIn(G){ G.sheet = {t:'code', mode:'in'}; render(true); },
+  codeLoad(G){
+    const el = document.getElementById('codeIn');
+    const raw = (el && el.value || '').trim();
+    if (!raw) return toast('الصق الكود الأول', true);
+    try {
+      const obj = JSON.parse(decodeURIComponent(escape(atob(raw))));
+      if (!obj || !obj.acc) throw new Error('كود غير صالح');
+      G = window.G = obj;
+      if (G.speed == null) G.speed = 0;
+      G.sheet = null;
+      Save.save(G);
+      UI.tab = 'home';
+      render(true);
+      toast('تم استرجاع الحفظ — يوم ' + G.day);
+    } catch(e){ toast('الكود مش صالح', true); }
+  }
 };
 
 document.addEventListener('click', ev => {
