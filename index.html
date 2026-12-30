@@ -144,7 +144,7 @@ body.sheet-open #nav{display:none}
 <body>
 <div id="app"></div>
 <div id="toast"></div>
-<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 23:45", at:"2026-12-30T21:45:07.949Z"};
+<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 30 Dec 23:51", at:"2026-12-30T21:51:06.359Z"};
 
 /* ==== 00-money.js ==== */
 /* money: everything is integer piasters (1 EGP = 100 piasters) */
@@ -545,6 +545,13 @@ const BUYER = {}; BUYERS.forEach(b => BUYER[b.id] = b);
 const Wholesale = {
   init(G){
     G.wh = {rep: 50, offers: [], contracts: [], blocked: {}, history: [], seq: 1};
+  },
+
+  /* the range wholesale buyers actually pay for this sku — shown before he buys for resale */
+  band(G, sku){
+    const p = PROD[sku], rm = RMAP[sku];
+    const base = p ? p.cost : (rm ? (G.market[sku] ? G.market[sku].p : rm.base) : 1000);
+    return { lo: Math.round(base * 0.97 / 25) * 25, hi: Math.round(base * 1.20 / 25) * 25 };
   },
 
   priceFor(G, buyer, sku){
@@ -2062,6 +2069,23 @@ Object.assign(UI, {
 
 /* ==== 67-ui.js ==== */
 /* ---------------- logistics, market, finance, sheets ---------------- */
+/* ONE place that says which view renders each sheet type.
+   A handler that sets G.sheet = {t:'<type>'} must have a row here, or the sheet renders an
+   explicit error panel instead of a blank one. test/sheets-all.mjs fails the build when a
+   handler creates a type that is missing from this map. */
+const SHEET_VIEWS = {
+  price: 'priceSheet',
+  transfer: 'transferSheet',
+  plant: 'plantSheet',
+  start: 'startSheet',
+  rm: 'rmSheet',
+  buy: 'wholesaleBuySheet',
+  whShip: 'whShipSheet',
+  code: 'codeSheet',
+  exp: 'expSheet',
+  reset: 'resetSheet'
+};
+
 Object.assign(UI, {
   logiTab(G){
     let h = '';
@@ -2156,16 +2180,17 @@ Object.assign(UI, {
   /* ---------- sheets ---------- */
   sheet(G){
     const s = G.sheet; if (!s) return '';
-    let inner = '';
-    if (s.t === 'price') inner = this.priceSheet(G, s);
-    else if (s.t === 'transfer') inner = this.transferSheet(G, s);
-    else if (s.t === 'plant') inner = this.plantSheet(G, s);
-    else if (s.t === 'start') inner = this.startSheet(G, s);
-    else if (s.t === 'rm') inner = this.rmSheet(G, s);
-    else if (s.t === 'code') inner = this.codeSheet(G, s);
-    else if (s.t === 'exp') inner = this.expSheet(G, s);
-    else if (s.t === 'reset') inner = this.resetSheet(G);
-    return '<div id="sheet" class="overlay"><div class="panel"><button class="x" data-a="closeSheet">✕</button>' + inner + '</div></div>';
+    const name = SHEET_VIEWS[s.t];
+    const view = name ? this[name] : null;
+    let inner;
+    if (typeof view !== 'function'){
+      if (typeof console !== 'undefined') console.error('sheet type has no registered view: ' + s.t);
+      inner = '<h3>الشاشة دي مش جاهزة</h3><div class="muted small">مفيش مكوّن مسجّل للنوع "' +
+        this.esc(String(s.t)) + '".</div>' +
+        '<div class="btnrow sticky">' + this.btn('قفل','closeSheet','primary') + '</div>';
+    } else inner = view.call(this, G, s);
+    return '<div id="sheet" class="overlay"><div class="panel" role="dialog" aria-modal="true">' +
+      '<button class="x" data-a="closeSheet" aria-label="قفل">✕</button>' + inner + '</div></div>';
   },
 
   priceSheet(G, s){
@@ -2277,6 +2302,48 @@ Object.assign(UI, {
           '<div class="btns">' + this.btn('+50','buyRM','sm','data-x1="' + r.id + '" data-x2="50"') +
           this.btn('+200','buyRM','sm','data-x1="' + r.id + '" data-x2="200"') + '</div></div>';
       }).join('');
+  },
+
+  /* finished goods bought straight into a warehouse to resell on the wholesale channel */
+  wholesaleBuySheet(G, s){
+    const w = Loc.get(G, s.to);
+    const cat = s.cat || 'dry';
+    const list = PRODUCTS.filter(p => p.cat === cat);
+    const sel = s.sku && PROD[s.sku] ? PROD[s.sku] : null;
+    const qty = s.qty || 100;
+    const free = Math.max(0, Inv.free(w));
+    const total = sel ? sel.cost * qty : 0;
+    const shortCash = sel && G.acc.cash < total;
+    const shortRoom = sel && free < qty;
+    let h = '<h3>شراء بضاعة للتجارة</h3>' +
+      '<div class="muted small">بضاعة جاهزة بتتحول لـ' + this.esc(w.n) + ' عشان تبيعها بالجملة. مش بتتبعت للفروع لوحدها.</div>';
+    /* the stepper sits directly under the header so a short screen never puts it behind the sticky action */
+    if (sel){
+      const band = Wholesale.band(G, sel.id);
+      h += '<div class="prodline"><div class="line"><b>' + sel.n + '</b><span class="muted">' + M.f0(sel.cost) + ' ج.م/' + sel.unit + '</span></div>' +
+        '<div class="btnrow">' + this.btn('−100','buyQty','sm','data-x1="-100"') + this.btn('−10','buyQty','sm','data-x1="-10"') +
+        '<span class="cnt">' + M.qty(qty) + ' ' + sel.unit + '</span>' +
+        this.btn('+10','buyQty','sm','data-x1="10"') + this.btn('+100','buyQty','sm','data-x1="100"') + '</div>' +
+        '<div class="line"><span>الإجمالي</span><span dir="ltr">' + M.f0(total) + ' ج.م</span></div>' +
+        '<div class="line"><span class="muted">بتتبيع جملة بين</span><span dir="ltr">' + M.f0(band.lo) + ' – ' + M.f0(band.hi) + '</span></div>' +
+        '<div class="line"><span class="muted">عندك دلوقتي / فاضي في المخزن</span><span dir="ltr">' + M.qty(Inv.get(w, sel.id)) + ' / ' + M.qty(free) + '</span></div>' +
+        (shortCash ? '<div class="muted small bad">النقدية مش كافية للكمية دي</div>' : '') +
+        (shortRoom ? '<div class="muted small bad">مساحة المخزن مش كافية — قلّل الكمية</div>' : '') +
+        '</div>';
+    }
+    h += '<div class="chips">' + CATS.map(c => '<button class="chip ' + (cat === c.id ? 'on' : '') +
+        '" data-a="buyCat" data-x1="' + c.id + '">' + c.n + '</button>').join('') + '</div>' +
+      '<div class="plist">' + list.map(p => {
+        const band = Wholesale.band(G, p.id);
+        return '<button class="prow ' + (s.sku === p.id ? 'sel' : '') + '" data-a="buyPick" data-x1="' + p.id + '">' +
+          '<div class="pn">' + p.n + '<em>' + M.f0(p.cost) + ' ج.م/' + p.unit + ' · عندك ' + M.qty(Inv.get(w, p.id)) + '</em></div>' +
+          '<div class="pm">' + (s.sku === p.id ? 'المختار' : 'جملة <span dir="ltr">' + M.f0(band.lo) + '–' + M.f0(band.hi) + '</span>') + '</div></button>';
+      }).join('') + '</div>';
+    h += '<div class="btnrow sticky">' + (sel
+      ? this.btn('اشتري ' + M.qty(qty) + ' بـ' + M.f0(total),'buyProd',
+          shortCash || shortRoom ? 'dis' : 'primary','data-x1="' + sel.id + '" data-x2="' + qty + '"')
+      : this.btn('اختار صنف','buyProd','dis')) + '</div>';
+    return h;
   }
 });
 
@@ -2423,16 +2490,18 @@ const H = {
   },
   rmSheet(G, a){ G.sheet = {t:'rm', to:a.x1}; render(true); },
   buySheet(G, a){ G.sheet = {t:'buy', to:a.x1, cat:'dry'}; render(true); },
-  buyCat(G, a){ G.sheet.cat = a.x1; render(true); },
+  buyCat(G, a){ G.sheet.cat = a.x1; G.sheet.sku = null; render(true); },
+  buyPick(G, a){ G.sheet.sku = a.x1; G.sheet.qty = G.sheet.qty || 100; render(true); },
+  buyQty(G, a){ const s = G.sheet; s.qty = Math.max(10, Math.min(5000, (s.qty || 100) + (+a.x1))); render(true); },
   buyProd(G, a){
-    const s = G.sheet, to = Loc.get(G, s.to), p = PROD[a.x1], q = +a.x2;
+    const s = G.sheet, to = Loc.get(G, s.to), p = PROD[a.x1], q = Math.max(1, +(a.x2 || s.qty || 100));
     const cost = p.cost * q;
     if (G.acc.cash < cost) return toast('النقدية مش كافية', true);
     if (Inv.free(to) < q) return toast('مساحة المخزن مش كافية', true);
     Ledger.post(G, 'شراء ' + p.n, 'buy', [{a:'inv', dr: cost}, {a:'cash', dr: -cost}]);
     Inv.add(to, p.id, q, p.cost);
     G.everBought = G.everBought || {}; G.everBought[p.id] = 1;
-    toast('اشتريت ' + q + ' ' + p.unit + ' ' + p.n);
+    toast('اشتريت ' + q + ' ' + p.unit + ' ' + p.n + ' — بقى عندك ' + M.qty(Inv.get(to, p.id)));
     render(true);
   },
   buyRM(G, a){
