@@ -41,6 +41,10 @@ body{direction:rtl;font-size:14px}
 .chain{background:#16212d;border:1px solid #22303f;border-radius:10px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;color:#cfe0f0}
 .chain span{display:flex;width:22px;height:22px;color:#39d98a}
 .chain svg{width:22px;height:22px}
+.fart{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:8px;
+  background:linear-gradient(160deg,rgba(224,182,74,.22),rgba(224,182,74,.07));border:1px solid rgba(224,182,74,.28);
+  color:var(--gold);vertical-align:-6px;margin-left:4px}
+.fart svg{width:16px;height:16px}
 .chain b{font-size:10.5px;font-weight:600}
 .chain em{font-size:9px;color:#7b8ea3;font-style:normal}
 .btn{background:#1b2836;color:#dbe8f5;border:1px solid #26364a;border-radius:10px;padding:9px 12px;font-size:13px;font-family:inherit;font-weight:600}
@@ -144,7 +148,7 @@ body.sheet-open #nav{display:none}
 <body>
 <div id="app"></div>
 <div id="toast"></div>
-<script>window.BUILD = {label:"hypermarket-empire v2.0 · chain · 31 Dec 00:15", at:"2026-12-30T22:15:24.427Z"};
+<script>window.BUILD = {label:"hypermarket-empire v2.1 · factories · 01 Jan 01:09", at:"2026-12-31T23:09:37.516564Z"};
 
 /* ==== 00-money.js ==== */
 /* money: everything is integer piasters (1 EGP = 100 piasters) */
@@ -205,7 +209,10 @@ const RM = [
   {id:'r_tomato',n:'طماطم بلدي', unit:'كجم', base:900, perish:72},
   {id:'r_citrus',n:'موالح', unit:'كجم', base:1200, perish:120},
   {id:'r_pack',  n:'تغليف', unit:'وحدة', base:450, perish:0},
-  {id:'r_chem',  n:'كيماويات', unit:'كجم', base:12000, perish:0}
+  {id:'r_chem',  n:'كيماويات', unit:'كجم', base:12000, perish:0},
+  {id:'r_oilseed',n:'بذور زيتية', unit:'كجم', base:4200, perish:0},
+  {id:'r_live',  n:'دواجن حية', unit:'كجم', base:5400, perish:24},
+  {id:'r_pulp',  n:'لب ورق', unit:'كجم', base:3000, perish:0}
 ];
 
 /* finished products: cost = wholesale buy, price = suggested retail, d = demand units/day, e = elasticity */
@@ -244,7 +251,11 @@ const PRODUCTS = [
   {id:'soap',   n:'صابون',          cat:'care', unit:'قطعة', cost:700, price:1200, d:25, e:1.2},
   {id:'diaper', n:'حفاضات',         cat:'baby', unit:'باكت', cost:9500, price:14300, d:10, e:0.8},
   {id:'frozen', n:'خضار مجمد',      cat:'frozen',unit:'كيس', cost:2500, price:3950, d:15, e:1.1, perish:9999},
-  {id:'ice',    n:'آيس كريم',       cat:'frozen',unit:'علبة', cost:1800, price:3100, d:18, e:1.3, perish:9999}
+  {id:'ice',    n:'آيس كريم',       cat:'frozen',unit:'علبة', cost:1800, price:3100, d:18, e:1.3, perish:9999},
+  {id:'wafer',  n:'ويفر 8 قطع',     cat:'bakery',unit:'باكت', cost:700, price:1250, d:26, e:1.5, perish:240, made:1},
+  {id:'cake',   n:'كيك 400 جم',     cat:'bakery',unit:'علبة', cost:1900, price:3050, d:16, e:1.3, perish:96, made:1},
+  {id:'ghee',   n:'سمن 1 كجم',      cat:'dairy', unit:'علبة', cost:9200, price:12900, d:14, e:1.0, perish:720, made:1},
+  {id:'nugget', n:'بانيه مجمد 1 كجم',cat:'frozen',unit:'كيس', cost:7000, price:10200, d:20, e:1.2, perish:9999, made:1}
 ];
 const PROD = {}; PRODUCTS.forEach(p => PROD[p.id] = p);
 const RMAP = {}; RM.forEach(r => RMAP[r.id] = r);
@@ -277,17 +288,47 @@ const RECIPES = [
   {id:'r_yogurt',n:'زبادي',         out:'yogurt', qty:800,  hours:5,  in:{r_milk:400, r_pack:70},      energy:24000, labor:2, line:'dairy'},
   {id:'r_paste', n:'صلصة طماطم',    out:'paste',  qty:450,  hours:7,  in:{r_tomato:800, r_pack:50},    energy:28000, labor:3, line:'can'},
   {id:'r_juice', n:'عصير',          out:'juice',  qty:800,  hours:6,  in:{r_citrus:700, r_pack:70},    energy:26000, labor:2, line:'can'},
-  {id:'r_deter', n:'منظف أرضيات',   out:'deter',  qty:500,  hours:6,  in:{r_chem:120, r_pack:50},      energy:22000, labor:2, line:'chem'}
+  {id:'r_deter', n:'منظف أرضيات',   out:'deter',  qty:500,  hours:6,  in:{r_chem:120, r_pack:50},      energy:22000, labor:2, line:'chem'},
+  {id:'r_wafer', n:'ويفر',          out:'wafer',  qty:600,  hours:4,  in:{flour:120, sugar:80, r_pack:60},  energy:20000, labor:2, line:'sweet'},
+  {id:'r_cake',  n:'كيك',           out:'cake',   qty:300,  hours:5,  in:{flour:100, sugar:90, r_pack:50},  energy:24000, labor:3, line:'sweet'},
+  {id:'r_bisc',  n:'بسكوت',         out:'biscuit',qty:900,  hours:3,  in:{flour:150, sugar:60, r_pack:70},  energy:16000, labor:2, line:'sweet'},
+  {id:'r_water', n:'تعبئة مياه',    out:'water',  qty:2400, hours:3,  in:{r_pack:120},                      energy:15000, labor:1, line:'bottle'},
+  {id:'r_soda',  n:'مشروب غازي',    out:'soda',   qty:900,  hours:4,  in:{sugar:60, r_pack:90},             energy:18000, labor:2, line:'bottle'},
+  {id:'r_oil',   n:'زيت معصور',     out:'oil',    qty:500,  hours:6,  in:{r_oilseed:600, r_pack:60},        energy:30000, labor:2, line:'oil'},
+  {id:'r_ghee',  n:'سمن بلدي',      out:'ghee',   qty:200,  hours:7,  in:{r_milk:800, r_pack:40},           energy:34000, labor:3, line:'oil'},
+  {id:'r_chick', n:'تجهيز دواجن',   out:'chicken',qty:400,  hours:4,  in:{r_live:500},                      energy:22000, labor:2, line:'poultry'},
+  {id:'r_nugget',n:'بانيه مجمد',    out:'nugget', qty:260,  hours:5,  in:{r_live:200, flour:80, r_pack:40}, energy:26000, labor:3, line:'poultry'},
+  {id:'r_tissue',n:'مناديل',        out:'tissue', qty:800,  hours:4,  in:{r_pulp:300, r_pack:40},           energy:20000, labor:2, line:'paper'},
+  {id:'r_bags',  n:'أكياس زبالة',   out:'bags',   qty:600,  hours:3,  in:{r_pulp:220, r_pack:20},           energy:16000, labor:1, line:'paper'},
+  {id:'r_soap',  n:'صابون',         out:'soap',   qty:1200, hours:4,  in:{r_chem:60, r_pack:50},            energy:18000, labor:2, line:'care'},
+  {id:'r_shamp', n:'شامبو',         out:'shampoo',qty:300,  hours:5,  in:{r_chem:80, r_pack:60},            energy:22000, labor:3, line:'care'}
 ];
 const RECIPE = {}; RECIPES.forEach(r => RECIPE[r.id] = r);
 
 /* factory types: buy price, daily rent, production lines */
 const FACTORIES = [
-  {id:'mill',   n:'مطحن دقيق',        price:4500000,  rent:90000,  lines:2, recipes:['r_flour']},
-  {id:'bakery', n:'مخبز ومكرونة',     price:5500000, rent:110000, lines:2, recipes:['r_bread','r_pasta']},
-  {id:'dairy',  n:'مصنع ألبان',       price:6500000, rent:130000, lines:2, recipes:['r_cheese','r_yogurt']},
-  {id:'can',    n:'مصنع معلبات وعصائر',price:6000000,rent:120000, lines:2, recipes:['r_paste','r_juice']},
-  {id:'chem',   n:'مصنع منظفات',      price:5000000, rent:100000, lines:1, recipes:['r_deter']}
+  {id:'mill',   n:'مطحن دقيق',        price:4500000,  rent:90000,  lines:2, recipes:['r_flour'],
+   art:'<path d="M12 21V9"/><path d="M12 13c0-3 2-5 5-5 0 3-2 5-5 5zM12 17c0-3-2-5-5-5 0 3 2 5 5 5z"/><path d="M6 21h12"/>'},
+  {id:'bakery', n:'مخبز ومكرونة',     price:5500000, rent:110000, lines:2, recipes:['r_bread','r_pasta'],
+   art:'<path d="M4 13c0-3.5 3.5-6 8-6s8 2.5 8 6c0 3.5-4 6-8 6s-8-2.5-8-6z"/><path d="M8 11v4M12 10v5M16 11v4"/>'},
+  {id:'dairy',  n:'مصنع ألبان',       price:6500000, rent:130000, lines:2, recipes:['r_cheese','r_yogurt'],
+   art:'<path d="M8 3h8v4l1.5 3v9a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-9L8 7z"/><path d="M9 12h6"/>'},
+  {id:'can',    n:'مصنع معلبات وعصائر',price:6000000,rent:120000, lines:2, recipes:['r_paste','r_juice'],
+   art:'<path d="M7 7h10v13a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z"/><path d="M6 4h12v3H6z"/><path d="M9 13h6"/>'},
+  {id:'chem',   n:'مصنع منظفات',      price:5000000, rent:100000, lines:1, recipes:['r_deter'],
+   art:'<path d="M9 3h6v3l-2 2v2l4 6v4a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-4l4-6V8L9 6z"/><path d="M9 15h6"/>'},
+  {id:'sweet',  n:'مصنع حلويات وبسكويت', price:5800000, rent:115000, lines:2, recipes:['r_wafer','r_cake','r_bisc'],
+   art:'<circle cx="12" cy="12" r="8"/><circle cx="9.5" cy="10" r="1"/><circle cx="14" cy="13" r="1"/><circle cx="11" cy="15" r="1"/>'},
+  {id:'bottle', n:'مصنع مياه ومشروبات', price:5200000, rent:105000, lines:2, recipes:['r_water','r_soda'],
+   art:'<path d="M10 3h4v3l2 3v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V9l2-3z"/><path d="M10 12h4"/>'},
+  {id:'oil',    n:'مصنع زيوت وسمن',   price:6200000, rent:125000, lines:2, recipes:['r_oil','r_ghee'],
+   art:'<path d="M12 3c3.5 4.5 6 7 6 10.5a6 6 0 0 1-12 0C6 10 8.5 7.5 12 3z"/>'},
+  {id:'poultry',n:'مجزر دواجن',       price:5600000, rent:110000, lines:2, recipes:['r_chick','r_nugget'],
+   art:'<path d="M8 16c-2.5-2.5-2.5-7 1-9 3.5-2 8 .5 8.5 4 .4 3-2 6-5 6.5-2 .3-3.5-.5-4.5-1.5z"/><path d="M5 19l3.5-3.5"/>'},
+  {id:'paper',  n:'مصنع ورق ومناديل', price:5400000, rent:105000, lines:2, recipes:['r_tissue','r_bags'],
+   art:'<path d="M7 21V9a5 5 0 0 1 10 0v12"/><path d="M7 13h10"/><path d="M4 21h16"/>'},
+  {id:'care',   n:'مصنع صابون وتجميل',price:6000000, rent:120000, lines:2, recipes:['r_soap','r_shamp'],
+   art:'<rect x="4" y="10" width="16" height="9" rx="3"/><path d="M9 6.5c0-1 1-1.8 2-1.8M14 5.5c.8 0 1.5.6 1.5 1.4"/>'}
 ];
 const FACTORY = {}; FACTORIES.forEach(f => FACTORY[f.id] = f);
 
@@ -2037,11 +2078,15 @@ Object.assign(UI, {
     return h;
   },
 
+  fart(t){
+    return '<span class="fart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + (t.art || '') + '</svg></span>';
+  },
+
   factoryTab(G){
     let h = '';
     if (!G.factories.length){
       h += this.card('ابنِ مصنع', '<div class="muted small">المصنع بيحوّل الخام (قمح، لبن، طماطم) لمنتجات بتبيعها في فرعك أو تبيعها للموزعين بسعر أعلى.</div>' +
-        FACTORIES.map(t => '<div class="buyrow"><div><b>' + t.n + '</b><em class="muted small">' + t.lines + ' خط · إيجار ' + M.f0(t.rent) + '/يوم · ' +
+        FACTORIES.map(t => '<div class="buyrow"><div><b>' + this.fart(t) + ' ' + t.n + '</b><em class="muted small">' + t.lines + ' خط · إيجار ' + M.f0(t.rent) + '/يوم · ' +
           t.recipes.map(r => RECIPE[r].n).join(' + ') + '</em></div>' +
           '<div class="btns">' + this.btn(M.f0(t.price),'buyFactory','sm','data-x1="' + t.id + '"') +
           this.btn('إيجار','leaseFactory','sm','data-x1="' + t.id + '"') + '</div></div>' +
@@ -2050,7 +2095,7 @@ Object.assign(UI, {
     }
     G.factories.forEach(f => {
       const t = FACTORY[f.type];
-      h += '<div class="kpigrid">' + this.kpi(f.n, t.n, 'عمال ' + f.workers) +
+      h += '<div class="kpigrid">' + this.kpi(this.fart(t) + ' ' + f.n, t.n, 'عمال ' + f.workers) +
         this.kpi('صيانة', Math.round(f.maint) + '%', this.bar(f.maint/100)) +
         this.kpi('مخزون', M.qty(Inv.total(f)), 'إنتاج ' + M.qty(f.produced||0)) + '</div>';
       const lines = f.lines.map((l, i) => {
@@ -2061,7 +2106,7 @@ Object.assign(UI, {
         return '<div class="prodline"><div class="line"><span>خط ' + (i+1) + ': ' + rec.n + ' ×' + l.order.batches + '</span>' +
           '<span class="muted">' + this.hours(l.order.hours - l.order.progress) + ' باقي</span></div>' + this.bar(p) + '</div>';
       }).join('');
-      h += this.card(f.n + ' · خطوط الإنتاج', lines +
+      h += this.card(this.fart(t) + ' ' + f.n + ' · خطوط الإنتاج', lines +
         '<div class="btnrow">' + this.btn('صيانة (' + M.f0(8000) + ')','maintain','sm','data-x1="' + f.id + '"') +
         this.btn('+ عامل','worker','sm','data-x1="' + f.id + '"') +
         this.btn('انقل','transferSheet','sm','data-x1="' + f.id + '"') +
@@ -2070,8 +2115,13 @@ Object.assign(UI, {
       if (inv.length) h += this.card(f.n + ' · المخزون', inv.map(it =>
         '<div class="line"><span>' + nameOf(it.sku) + '</span><span>' + M.qty(it.q) + ' ' + unitOf(it.sku) + '</span></div>').join(''));
     });
-    h += this.card('مصنع إضافي', FACTORIES.map(t =>
-      this.btn(t.n + ' · ' + M.f0(t.price),'buyFactory','sm','data-x1="' + t.id + '"')).join(''));
+    h += this.card('مصانع إضافية · ابنِ مصنع جديد', FACTORIES.map(t => {
+      const own = G.factories.filter(f => f.type === t.id).length;
+      return '<div class="buyrow"><div><b>' + this.fart(t) + ' ' + t.n + (own ? ' <em class="muted small">(عندك ' + own + ')</em>' : '') + '</b>' +
+        '<em class="muted small">' + t.lines + ' خط · ' + t.recipes.map(r => RECIPE[r].n).join(' + ') + ' · ' + M.f0(t.rent) + '/يوم</em></div>' +
+        '<div class="btns">' + this.btn(M.f0(t.price),'buyFactory','sm','data-x1="' + t.id + '"') +
+        this.btn('إيجار','leaseFactory','sm','data-x1="' + t.id + '"') + '</div></div>';
+    }).join('') + '<div class="muted small">كل مصنع بياخد خام مختلف وبيطلع منتج بيتبيع في فروعك أو للموزعين.</div>');
     return h;
   }
 });
